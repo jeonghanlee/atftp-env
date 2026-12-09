@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M3; review the published-directory policy before implementation. M4 and M5 remain separate design and measurement-plan work.
+Next session entry point: `docs/milestone-dae25fe.md`, M7; review the service installation and configuration design before implementation. M3, M4, and M5 remain separate policy, design, and measurement-plan work.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -24,6 +24,9 @@ This document separates implemented behavior, observed verification, and propose
 | M5 | Concurrent boot capacity plan | Milestone | Not started | Yes | none | Approved measurement criteria and repeatable real-client load procedure. [Detail](#m5---concurrent-boot-capacity-plan). |
 | G1 | Representative device information and access | External gate | Open | No | none | Device owners provide boot information and access to representative BLM and PSC devices. [Detail](#g1---representative-device-information-and-access). |
 | M6 | U-Boot device acceptance | Milestone | Blocked | No | G1 | Actual downloads, boot, and recovery meet device-specific criteria. [Detail](#m6---u-boot-device-acceptance). |
+| M7 | Service installation and configuration design | Milestone | Not started | Yes | D3, D4, D5, D6 | Reviewed design and verified Make installation path for a safe, predictable, reliable, easily configured service; role implementation and host acceptance follow in M8. [Detail](#m7---service-installation-and-configuration-design). |
+| G2 | Verification hosts and real client | External gate | Open | No | none | Rocky 8.10 and 10.2 test hosts with firewalld and a real TFTP client are provided. [Detail](#g2---verification-hosts-and-real-client). |
+| M8 | Ansible role implementation and host acceptance | Milestone | Blocked | No | M7, G2, D4, D5 | Role installs and configures supported hosts; a real client download succeeds through the firewalld rule. [Detail](#m8---ansible-role-implementation-and-host-acceptance). |
 
 ### Decisions
 
@@ -31,6 +34,10 @@ This document separates implemented behavior, observed verification, and propose
 | --- | --- | --- |
 | D1 | Prepare the implemented baseline and its documentation before implementing the next-stage proposals. | 2026-10-09 |
 | D2 | Record concurrent-device performance as work requiring measurement, without asserting a guaranteed device count. | 2026-10-09 |
+| D3 | Multicast is disabled by default and enabled by an option. | 2026-12-09 |
+| D4 | The Make installation path stays as it is. An Ansible role in this repository installs and configures the host independently, using the Make rules for installation. | 2026-12-09 |
+| D5 | The Ansible role does not start the socket. Boot enablement is only what `make install` performs; the role adds none. | 2026-12-09 |
+| D6 | Site-specific values (device directory names, client networks, firewall zone) are set in site configuration; repository defaults are generic. | 2026-12-09 |
 
 ### Milestone Details
 
@@ -391,6 +398,147 @@ Superseded Plan Artifacts: none
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
 | T1 | Not run | Representative BLM and PSC devices | Pending | Device information and access are required. |
+
+##### Closure Evidence
+
+None.
+
+#### M7 - Service installation and configuration design
+
+Origin: dae25fe / M7
+Identity History: none
+GitHub Issue: none
+Status: Not started
+
+##### Summary
+
+Define how the download-only TFTP service is installed and configured, by Make and by an Ansible role in this repository, so that the service is safe, performs predictably, stays reliable, and is easy to configure.
+
+##### Scope
+
+Design considerations and the settings that carry them:
+
+- Safety: download-only operation, unprivileged service identity, systemd sandbox, read-only published data, root-owned program and data paths, firewalld admitting the complete TFTP exchange (the `TFTPD_PORT` UDP port and the server-selected transfer ports) from listed client networks only, SELinux state reported and not changed, refusal of a competing distribution TFTP server. TFTP has no authentication or encryption, so access control rests on network placement and integrity rests on the publication procedure.
+- Performance: concurrent transfer limit (`MAXTHREAD`), retry and idle timeouts, multicast off by default (D3). Capacity is measured under M5, not assumed from settings.
+- Reliability: socket activation with idle exit, installed-state checking by `service.check`, preflight before installation, versioned published files with rollback by repointing a relative entry symlink, a `SHA256SUMS` file per device directory verified after copy.
+- Ease of configuration: all site values in `configure/CONFIG_SITE.local`, one single-line `TFTPD_OPTIONS` ending with `TFTPD_DIR`, generic repository defaults (device directories `device1` and `device2` under `TFTPD_DIR`, D6).
+
+Ansible role: from a cloned repository, installs through the Make rules and configures the host: one firewalld rule per client network that admits the complete TFTP exchange through the firewalld `tftp` service, SELinux state report, preflight for a competing TFTP server and for the `TFTPD_PORT` UDP port, and the device directories under `TFTPD_DIR`. A nonempty client network list and a firewall zone are required; an empty list stops the installation. The role ends with `make service.check` (D4, D5).
+
+Out of scope: publishing boot files (operator procedure), FIT signature verification, server redundancy, SELinux policy changes, Debian targets, device-specific acceptance (M6), capacity measurement (M5), recursive permission policy (M3), role implementation and host acceptance (M8).
+
+##### Completion Criteria
+
+- Settings, defaults, and variable names are reviewed and accepted by the owner.
+- The Make installation path passes its existing suites with the multicast default changed.
+- The role design (settings, task order, preflight) is reviewed; implementation and host acceptance belong to M8.
+- Open verification items (a) and (c) in the Test Plan have observed results; item (b) belongs to M8.
+
+##### Dependencies And Decisions
+
+D3, D4, D5, D6. Whether device U-Boot requests use absolute paths that include a directory name is established by M6 through G1. Changing the multicast default changes the behavior of a reinstalled host.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+The steps below are proposals; listing them does not authorize implementation.
+
+1. Define the settings for client networks, firewall zone, device directories, and the multicast option, and confirm their names with the owner.
+2. Change the default options to disable multicast and add the option that enables it.
+3. Specify the role task order and preflight.
+4. Verify the Make installation path and open items (a) and (c) on supported Rocky Linux containers.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Design review | Walk each safety, performance, reliability, and configuration consideration against its setting. | Design record | Every consideration names its setting and an observable check. |
+| T2 | Integration | Run tests/service.bash and tests/installation.bash with the new multicast default, then read the `OPTIONS` assignment in the installed `/opt/atftp/atftpd.conf`. | Rocky 8.10 and 10.2 containers | Existing assertions pass; the `OPTIONS` assignment contains no `--mcast-*` option by default. |
+| T3 | Open items | (a) Run `service.check` with the no-multicast options line. (c) Run `service.check` with additional systemd hardening. | Rocky 8.10 and 10.2 containers | Each item has an observed accept or reject result. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | Not run | Design record | Pending | Design is not reviewed. |
+| T2 | Not run | Rocky 8.10 and 10.2 containers | Pending | Multicast default is not changed. |
+| T3 | Not run | Rocky 8.10 and 10.2 containers | Pending | Items (a) and (c) are unverified. |
+
+##### Closure Evidence
+
+None.
+
+#### G2 - Verification hosts and real client
+
+Origin: dae25fe / G2
+Identity History: none
+Status: Open
+
+Condition: Provide Rocky Linux 8.10 and 10.2 test hosts with firewalld active, and a real TFTP client on a separate network path.
+
+Responsible party: Owner (test host provisioning).
+Affected work: M8.
+Completion criterion: Both hosts are reachable for installation with firewalld active, and the client reaches them across the firewalld zone.
+Observed result: Not provided.
+Closure evidence: None.
+
+#### M8 - Ansible role implementation and host acceptance
+
+Origin: dae25fe / M8
+Identity History: none
+GitHub Issue: none
+Status: Blocked
+
+##### Summary
+
+Implement the Ansible role designed in M7 and verify it on supported Rocky Linux hosts with a real client.
+
+##### Scope
+
+The role in this repository, following the M7 design: installation through the Make rules, one firewalld rule per client network that admits the complete TFTP exchange through the firewalld `tftp` service, SELinux state report, preflight, device directories under `TFTPD_DIR`, and `make service.check` as the last step.
+
+Out of scope: starting the socket or adding boot enablement beyond what `make install` performs (D5), publishing boot files, device-specific acceptance (M6), capacity measurement (M5).
+
+##### Completion Criteria
+
+- The role installs and configures Rocky 8.10 and 10.2 hosts, and `make service.check` prints `PASS: installed service configuration`.
+- A real client downloads a published file through the firewalld rule, and the downloaded bytes match.
+- After the role runs, the socket is enabled by `make install` and not started.
+
+##### Dependencies And Decisions
+
+M7, G2, D4, D5. Resume as Not started.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+The steps below are proposals; listing them does not authorize implementation.
+
+1. Write the role from the accepted M7 design.
+2. Run the role on the test hosts and inspect the result.
+3. Download a published file from the real client and compare the bytes.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run the role on a host, then `make service.check`; inspect firewalld rules, directories, and socket state. | Rocky 8.10 and 10.2 hosts | Check prints PASS; one rule per client network; device directories under `TFTPD_DIR` are `root:root 0755`; socket enabled by `make install` and not started. |
+| T2 | Network integration | Transfer a published file through the firewalld `tftp` service from a real client (open item (b)). | Rocky 8.10 and 10.2 hosts and a client on a separate network path | The downloaded bytes match the published file. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | Not run | Rocky 8.10 and 10.2 hosts | Pending | Role is not written. |
+| T2 | Not run | Rocky 8.10 and 10.2 hosts and a client | Pending | Item (b) is unverified. |
 
 ##### Closure Evidence
 
