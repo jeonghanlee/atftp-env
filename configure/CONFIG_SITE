@@ -17,11 +17,12 @@ RETRY_TIMEOUT=5
 MCAST_PORT=1758
 MCAST_ADDR=239.239.239.0-255
 MCAST_TTL=1
+TFTPD_MULTICAST=0
 MAXTHREAD=100
 TFTPD_VERBOSE=100
 TFTPD_DIR=/srv/tftp
 TFTPD_DIR_MODE=0755
-TFTPD_OPTIONS=--tftpd-timeout $(TFTPD_TIMEOUT) --retry-timeout $(RETRY_TIMEOUT) --mcast-port $(MCAST_PORT) --mcast-addr $(MCAST_ADDR) --mcast-ttl $(MCAST_TTL) --maxthread $(MAXTHREAD) --verbose=$(TFTPD_VERBOSE) $(TFTPD_DIR)
+TFTPD_OPTIONS=--tftpd-timeout $(TFTPD_TIMEOUT) --retry-timeout $(RETRY_TIMEOUT) $(if $(filter 1,$(TFTPD_MULTICAST)),--mcast-port $(MCAST_PORT) --mcast-addr $(MCAST_ADDR) --mcast-ttl $(MCAST_TTL),--no-multicast) --maxthread $(MAXTHREAD) --verbose=$(TFTPD_VERBOSE) $(TFTPD_DIR)
 
 USERID=atftp
 GROUPID=atftp
