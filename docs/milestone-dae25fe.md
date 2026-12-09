@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M7; review the service installation and configuration design before implementation. M3, M4, and M5 remain separate policy, design, and measurement-plan work.
+Next session entry point: `docs/milestone-dae25fe.md`, M7; continue the accepted plan at step 3 (role task order, preflight, firewalld rules); steps 1 and 2 are applied in `configure/CONFIG_SITE` and `docs/SERVICE.md`. M3, M4, and M5 remain separate policy, design, and measurement-plan work.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -24,9 +24,9 @@ This document separates implemented behavior, observed verification, and propose
 | M5 | Concurrent boot capacity plan | Milestone | Not started | Yes | none | Approved measurement criteria and repeatable real-client load procedure. [Detail](#m5---concurrent-boot-capacity-plan). |
 | G1 | Representative device information and access | External gate | Open | No | none | Device owners provide boot information and access to representative BLM and PSC devices. [Detail](#g1---representative-device-information-and-access). |
 | M6 | U-Boot device acceptance | Milestone | Blocked | No | G1 | Actual downloads, boot, and recovery meet device-specific criteria. [Detail](#m6---u-boot-device-acceptance). |
-| M7 | Service installation and configuration design | Milestone | Not started | Yes | D3, D4, D5, D6, D7 | Reviewed design and verified Make installation path for a safe, predictable, reliable, easily configured service; role implementation and host acceptance follow in M8. [Detail](#m7---service-installation-and-configuration-design). |
+| M7 | Service installation and configuration design | Milestone | In progress | No | D3, D4, D5, D6, D7, D8 | Reviewed design and verified Make installation path for a safe, predictable, reliable, easily configured service; role implementation and host acceptance follow in M8. [Detail](#m7---service-installation-and-configuration-design). |
 | G2 | Verification hosts and real client | External gate | Open | No | none | Rocky 8.10 and 10.2 test hosts with firewalld and a real TFTP client are provided. [Detail](#g2---verification-hosts-and-real-client). |
-| M8 | Ansible role implementation and host acceptance | Milestone | Blocked | No | M7, G2, D4, D5, D7 | Role installs and configures supported hosts; a real client download succeeds through the firewalld rule. [Detail](#m8---ansible-role-implementation-and-host-acceptance). |
+| M8 | Ansible role implementation and host acceptance | Milestone | Blocked | No | M7, G2, D4, D5, D7, D8 | Role installs and configures supported hosts; a real client download succeeds through the firewalld rule. [Detail](#m8---ansible-role-implementation-and-host-acceptance). |
 
 ### Decisions
 
@@ -39,6 +39,7 @@ This document separates implemented behavior, observed verification, and propose
 | D5 | The Ansible role does not start the socket. Boot enablement is only what `make install` performs; the role adds none. | 2026-12-09 |
 | D6 | Site-specific values (device directory names, client networks, firewall zone) are set in site configuration; repository defaults are generic. | 2026-12-09 |
 | D7 | The listening port defaults to 69 and can be changed with `TFTPD_PORT`; the firewalld rule follows the configured port. | 2026-12-09 |
+| D8 | Setting names: `TFTPD_CLIENT_NETWORKS` (required), `TFTPD_FIREWALL_ZONE` (required), `TFTPD_DEVICE_DIRS` (default `device1 device2`), `TFTPD_MULTICAST` (default `0`; `1` enables the multicast options). | 2026-12-09 |
 
 ### Milestone Details
 
@@ -409,7 +410,7 @@ None.
 Origin: dae25fe / M7
 Identity History: none
 GitHub Issue: none
-Status: Not started
+Status: In progress
 
 ##### Summary
 
@@ -426,6 +427,18 @@ Design considerations and the settings that carry them:
 
 Ansible role: from a cloned repository, installs through the Make rules and configures the host: one firewalld rule per client network that admits the complete TFTP exchange (the firewalld `tftp` service for the default port 69, rules that follow `TFTPD_PORT` otherwise), SELinux state report, preflight for a competing TFTP server and for the `TFTPD_PORT` UDP port, and the device directories under `TFTPD_DIR`. A nonempty client network list and a firewall zone are required; an empty list stops the installation. The role ends with `make service.check` (D4, D5).
 
+Role task order:
+
+1. Validate inputs: `TFTPD_CLIENT_NETWORKS` nonempty, `TFTPD_FIREWALL_ZONE` set, `TFTPD_PORT` numeric, paths absolute and without whitespace.
+2. Preflight: the distribution TFTP units (`tftp.socket`, `tftp.service`) are inactive, the `TFTPD_PORT` UDP port is free or held by atftpd, and firewalld is active.
+3. Install the build packages from the installation procedure, then run the Make rules `service.setup` and `install`.
+4. Create the `TFTPD_DEVICE_DIRS` directories under `TFTPD_DIR` and check owner and mode.
+5. Add the firewalld rules (below) for each client network.
+6. Report the SELinux mode and whether `TFTPD_DIR` carries a TFTP context.
+7. Run `make service.check`.
+
+Firewalld rules: with the default port 69, one rich rule per client network in `TFTPD_FIREWALL_ZONE` admits the firewalld `tftp` service from that network. With a non-default port, one rich rule per client network admits a role-defined firewalld service on `TFTPD_PORT` that carries a conntrack helper for that port. This is the design intent; whether the helper admits the server-selected transfer ports is verified by M8 T3.
+
 Out of scope: publishing boot files (operator procedure), FIT signature verification, server redundancy, SELinux policy changes, Debian targets, device-specific acceptance (M6), capacity measurement (M5), recursive permission policy (M3), role implementation and host acceptance (M8).
 
 ##### Completion Criteria
@@ -437,16 +450,16 @@ Out of scope: publishing boot files (operator procedure), FIT signature verifica
 
 ##### Dependencies And Decisions
 
-D3, D4, D5, D6, D7. Whether device U-Boot requests use absolute paths that include a directory name is established by M6 through G1. Changing the multicast default changes the behavior of a reinstalled host.
+D3, D4, D5, D6, D7, D8. Whether device U-Boot requests use absolute paths that include a directory name is established by M6 through G1. Changing the multicast default changes the behavior of a reinstalled host.
 
 ##### Implementation Plan
 
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
+Plan Status: accepted
+Plan Acceptance: 2026-12-09, owner acceptance of this plan in session
+Implementation Authorization: 2026-12-09, owner authorization of this plan in session
 Superseded Plan Artifacts: none
 
-The steps below are proposals; listing them does not authorize implementation.
+The steps below are the accepted plan.
 
 1. Define the settings for client networks, firewall zone, device directories, and the multicast option, and confirm their names with the owner.
 2. Change the default options to disable multicast and add the option that enables it.
@@ -466,8 +479,8 @@ The steps below are proposals; listing them does not authorize implementation.
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
 | T1 | Not run | Design record | Pending | Design is not reviewed. |
-| T2 | Not run | Rocky 8.10 and 10.2 containers | Pending | Multicast default is not changed. |
-| T3 | Not run | Rocky 8.10 and 10.2 containers | Pending | Items (a) and (c) are unverified. |
+| T2 | 2026-12-09 | Rocky 8.10 and 10.2 privileged containers, real systemd, built from `.github/ci/Dockerfile` | Pass | Tree: ea1c78c plus the uncommitted `configure/CONFIG_SITE` and `docs/SERVICE.md` change. Per version: image build with `make install` and `make service.check` exit 0; `tests/service.bash` 34 `[PASS]`, 0 `[FAIL]`, final PASS line; `tests/installation.bash` 100 `[PASS]`, 0 `[FAIL]`, final PASS line; installed `/opt/atftp/atftpd.conf` reads `OPTIONS="--tftpd-timeout 300 --retry-timeout 5 --no-multicast --maxthread 100 --verbose=100 /srv/tftp"` after build and after both suites. Logs stay local under `work/tmp/`. |
+| T3 | 2026-12-09 | Rocky 8.10 and 10.2 privileged containers, real systemd | Pass | Tree: ea1c78c plus the uncommitted `configure/CONFIG_SITE` and `docs/SERVICE.md` change. (a) Accepted on both versions: `make service.check` with the `--no-multicast` options line printed `PASS: installed service configuration`, at image build (`SYSTEMD_RELOAD=0`) and live. (c) Accepted on both versions: after a drop-in with `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`, `CapabilityBoundingSet=`, `LockPersonality=yes`, and `SystemCallArchitectures=native` and `systemctl daemon-reload`, `systemctl show` reported the drop-in path and `CapabilityBoundingSet=` empty, `LockPersonality=yes`, `SystemCallArchitectures=native`; `RestrictAddressFamilies` printed `AF_INET AF_INET6 AF_UNIX` on 10.2 and `[unprintable]` on 8.10, whose value was not read; live `make service.check` exited 0 and printed both PASS lines. The service was not started and no download ran under the drop-in. |
 
 ##### Closure Evidence
 
@@ -513,7 +526,7 @@ Out of scope: starting the socket or adding boot enablement beyond what `make in
 
 ##### Dependencies And Decisions
 
-M7, G2, D4, D5, D7. Resume as Not started.
+M7, G2, D4, D5, D7, D8. Resume as Not started.
 
 ##### Implementation Plan
 

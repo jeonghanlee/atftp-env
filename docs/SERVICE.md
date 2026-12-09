@@ -17,6 +17,7 @@ Create `configure/CONFIG_SITE.local` for site overrides before installation. Ins
 | TFTPD_PORT | 69 | UDP listening port |
 | TFTPD_TIMEOUT | 300 | Server idle timeout in seconds |
 | RETRY_TIMEOUT | 5 | Transfer retry timeout in seconds |
+| TFTPD_MULTICAST | 0 | `1` adds the multicast options to the server options; `0` adds `--no-multicast` |
 | MAXTHREAD | 100 | Maximum concurrent transfer threads |
 | TFTPD_VERBOSE | 100 | Server verbosity level |
 | SYSTEMD_RELOAD | 1 | Reload the live manager after unit installation |
