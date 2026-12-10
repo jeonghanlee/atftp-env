@@ -33,7 +33,7 @@ Manage published files and the socket-activated server through the installed Mak
    sudo install -o root -g root -m 644 firmware.bin /srv/tftp/firmware.bin
    ```
 
-   Apply the [directory access rules](PERMISSIONS.md). Use regular files and readable parent directories; do not publish links outside the TFTP directory. TFTP uploads and overwrites are prohibited.
+   Apply the [publication rules](PERMISSIONS.md#publication-rules). To keep earlier versions available for rollback, follow the [publication procedure](PUBLISH.md) instead; it needs no maintenance stop. TFTP uploads and overwrites are prohibited.
 
 3. For scenarios that retain the installed service, inspect both unit states after the action:
 

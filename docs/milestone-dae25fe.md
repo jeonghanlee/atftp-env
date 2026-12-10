@@ -19,7 +19,7 @@ This document separates implemented behavior, observed verification, and propose
 | --- | --- | --- | --- | --- | --- | --- |
 | M1 | Download-only service baseline | Milestone | Complete | No | none | Implemented service and Bash verification; container checks passed. [Detail](#m1---download-only-service-baseline). |
 | M2 | Document and prepare baseline commit | Milestone | Complete | No | M1 | Baseline documentation and commit preparation completed; three commits published on 2026-10-10. [Detail](#m2---document-and-prepare-baseline-commit). |
-| M3 | Published directory policy | Milestone | Not started | Yes | none | Reviewable policy defines ownership, publication, and recursive checks. [Detail](#m3---published-directory-policy). |
+| M3 | Published directory policy | Milestone | In progress | No | D9, D10 | Reviewable policy defines ownership, publication, and recursive checks. [Detail](#m3---published-directory-policy). |
 | M4 | EPICS IOC monitoring design | Milestone | Not started | Yes | none | Reviewable design defines real TFTP probes, PVs, alarms, and failure tests. [Detail](#m4---epics-ioc-monitoring-design). |
 | M5 | Concurrent boot capacity plan | Milestone | Not started | Yes | none | Approved measurement criteria and repeatable real-client load procedure. [Detail](#m5---concurrent-boot-capacity-plan). |
 | G1 | Representative device information and access | External gate | Open | No | none | Device owners provide boot information and access to representative BLM and PSC devices. [Detail](#g1---representative-device-information-and-access). |
@@ -40,6 +40,8 @@ This document separates implemented behavior, observed verification, and propose
 | D6 | Site-specific values (device directory names, client networks, firewall zone) are set in site configuration; repository defaults are generic. | 2026-12-09 |
 | D7 | The listening port defaults to 69 and can be changed with `TFTPD_PORT`; the firewalld rule follows the configured port. | 2026-12-09 |
 | D8 | Setting names: `TFTPD_CLIENT_NETWORKS` (required), `TFTPD_FIREWALL_ZONE` (required), `TFTPD_DEVICE_DIRS` (default `device1 device2`), `TFTPD_MULTICAST` (default `0`; `1` enables the multicast options). | 2026-12-09 |
+| D9 | Publication is done by operators with sudo privileges; there is no separate publisher account. Published directories below the published root are `root:root` `0755`, the published root stays `root:atftp` `0755`, and published files are `root:root` `0644` unless a later decision changes the modes. | 2026-12-09 |
+| D10 | Published tree policy: operators publish by copy; no group or other write bit; symlinks are relative and resolve inside the published root; no name starting with a dot; no extended ACL entry; the tree is checked by read-only inspection, and migration of an existing tree reports violations without changing content. | 2026-12-09 |
 
 ### Milestone Details
 
@@ -168,7 +170,7 @@ Completed 2026-10-10. Version commit d1a4981, service/test commit 6db0cc8, and d
 Origin: dae25fe / M3
 Identity History: none
 GitHub Issue: none
-Status: Not started
+Status: In progress
 
 ##### Summary
 
@@ -176,44 +178,50 @@ Specify ownership and access rules for the complete published directory tree.
 
 ##### Scope
 
-Directory layout, publisher identity, directory traversal and file read permissions, write restrictions, symlinks, ACLs, and inspection before any permission changes.
+Directory layout, publisher identity, directory traversal and file read permissions, write restrictions, symlinks, ACLs, and inspection before any permission changes. The publication procedure: versioned file names, entry symlinks, rollback by repointing a relative entry symlink, and a `SHA256SUMS` file per device directory verified after copy.
 
 Out of scope: Applying recursive chmod/chown before policy acceptance; network-client authorization through Unix permissions.
 
 ##### Completion Criteria
 
 - Policy names who can publish and who can read.
+- The publication procedure (versioned names, entry symlink, rollback, checksum verification) is written for operators with an observable check for each step.
 - Existing-file migration and recovery are defined without silently modifying content.
 - Real nested-file, unreadable-file, writable-file, and link cases have test expectations.
 
 ##### Dependencies And Decisions
 
-None. Suggested root:atftp directories 0750 and files 0640 remain proposals; current defaults are 0755 and operator-published 0644 files.
+D9, D10. The proposed root:atftp directory mode 0750 and file mode 0640 are not adopted; D9 keeps 0755 and 0644.
 
 ##### Implementation Plan
 
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
+Plan Status: accepted
+Plan Acceptance: 2026-12-09, owner acceptance of this plan in session
+Implementation Authorization: 2026-12-09, owner authorization of this plan in session
 Superseded Plan Artifacts: none
 
-The steps below are proposals; listing them does not authorize implementation.
+The steps below are the accepted plan.
 
 1. Inventory current root and descendant permissions, including ACLs and symlinks.
 2. Compare root-only publication with an explicitly authorized publisher account.
 3. Present the policy, migration procedure, and tests before implementation.
+4. Write the general publication procedure (versioned file names, entry symlinks, rollback, checksum verification, publication by copy so the published root holds no repository metadata) with an observable check for each step.
 
 ##### Test Plan
 
 | Label | Layer | Method | Environment | Expected Result |
 | --- | --- | --- | --- | --- |
 | T1 | Policy validation | Use actual service-user access and real TFTP reads of nested files. | Two supported Rocky containers | Approved files download; disallowed paths and permissions produce the defined result. |
+| T2 | Procedure validation | Follow the written publication procedure: publish two versions, switch the entry symlink, roll back, and verify checksums, downloading through a real client after each change. | Two supported Rocky containers | Each download returns the bytes of the version the entry symlink names; a corrupted copy fails the checksum check. |
+| T3 | Procedure validation | Follow the written migration procedure on a tree with every violation kind, then undo every correction from the record. | Two supported Rocky containers | The inspection lists each violation, prints nothing after the corrections, a corrected symlink downloads, and the tree and ACL equal the record after the undo. |
 
 ##### Verification Results
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| T1 | Not run | Two supported Rocky containers | Pending | Policy and verification procedure are not implemented. |
+| T1 | 2026-12-09 | Rocky 8.10 and 10.2 privileged containers, real systemd, installed service on the default root | Pass | Tree: 8a229a0 plus the uncommitted `docs/PERMISSIONS.md` inspection commands. On both versions the seven inspection commands in `docs/PERMISSIONS.md` printed nothing on a clean tree and after each publication, and each listed exactly its own case when the cases existed: a `0666` file, a `.git` directory, an absolute symlink, relative and absolute symlinks that resolve outside the root, a broken symlink, and a directory owned by `atftp`. Real TFTP reads on both versions returned the bytes of `/etc/hostname` through an outside symlink and the file under `.git`, which is why the policy forbids both. ACLs, with the `acl` package installed: `getfacl -R -s -p` printed nothing on a clean tree and listed a file with a read ACL and a file with a write ACL on both versions; the read ACL let the server return a `0600` file, which the write-bit command does not flag. Not covered: the unreadable-file and nested-file reads, observed only on 10.2 before the policy. Logs stay local under `work/tmp/`. |
+| T2 | 2026-12-09 | Rocky 8.10 and 10.2 privileged containers, real systemd, installed service on the default root | Pass | Tree: 8a229a0 plus the uncommitted documentation. Both versions ran the shown commands of `docs/PUBLISH.md` (copy, checksum, symlink, and rename steps) for two versions and `docs/REVERT.md` steps 1 to 4. With a regular file at the entry name, the optional move step kept the old file in the retain directory with equal bytes, and the rename then served the published version on both versions; without that step the rename left no copy of the old file anywhere under the root. After each change `tests/client.bash` printed `[PASS] download content matches` for the version the entry symlink named (53 and 916 bytes, digests equal to the sources). After `truncate -s -1` on the second copy, the checksum check printed `FAILED` and exited 1. Commands that need a shell wrapper ran through `docker exec` with the working directory set, not through `cd`. With a `<name>.next` symlink left by an interrupted run, plain `ln -s` failed with `File exists` (exit 1) and the documented `ln -sfn` succeeded; steps 6 and 7 then served the intended version on both versions. In-flight switch on both versions: a detached client with `--option "blksize 8"` was 2.8 MiB (10.2) and 2.9 MiB (8.10) into a 20 MiB file when steps 6 and 7 switched the entry to the second version; it finished 12 s later with the SHA-256 of the first version, and a request after the switch returned the second version (a 64 MiB file with that block size was refused by the server and gave no result). |
+| T3 | 2026-12-09 | Rocky 8.10 and 10.2 privileged containers, real systemd, installed service on the default root | Pass | Tree: 8a229a0 plus the uncommitted documentation. Both versions ran the shown commands of `docs/MIGRATE.md` steps 1 to 6 on a tree with a `0666` file, a file owned by `atftp`, a file with a read ACL, a `.git` directory, an absolute symlink, an outside relative symlink, and a broken symlink. Step 3 listed each case in its own inspection command, the outputs of the two versions were identical, and step 5 printed nothing from all seven commands. `tests/client.bash` printed `[PASS] download content matches` through a corrected symlink. After the undo in step 6, `find -printf` and `getfacl -R -p` output equaled the record (`diff` exit 0). Two defects found in the first run were fixed: the ACL restore ran before the moved entries returned, and it needed `-P`. |
 
 ##### Closure Evidence
 
@@ -422,7 +430,7 @@ Design considerations and the settings that carry them:
 
 - Safety: download-only operation, unprivileged service identity, systemd sandbox, read-only published data, root-owned program and data paths, firewalld admitting the complete TFTP exchange (the `TFTPD_PORT` UDP port and the server-selected transfer ports) from listed client networks only, SELinux state reported and not changed, refusal of a competing distribution TFTP server. TFTP has no authentication or encryption, so access control rests on network placement and integrity rests on the publication procedure.
 - Performance: concurrent transfer limit (`MAXTHREAD`), retry and idle timeouts, multicast off by default (D3). Capacity is measured under M5, not assumed from settings.
-- Reliability: socket activation with idle exit, installed-state checking by `service.check`, preflight before installation, versioned published files with rollback by repointing a relative entry symlink, a `SHA256SUMS` file per device directory verified after copy.
+- Reliability: socket activation with idle exit, installed-state checking by `service.check`, preflight before installation. Publication integrity and rollback are specified in M3.
 - Ease of configuration: all site values in `configure/CONFIG_SITE.local`, one single-line `TFTPD_OPTIONS` ending with `TFTPD_DIR`, generic repository defaults (device directories `device1` and `device2` under `TFTPD_DIR`, D6).
 
 Ansible role: from a cloned repository, installs through the Make rules and configures the host: one firewalld rule per client network that admits the complete TFTP exchange (the firewalld `tftp` service for the default port 69, rules that follow `TFTPD_PORT` otherwise), SELinux state report, preflight for a competing TFTP server and for the `TFTPD_PORT` UDP port, and the device directories under `TFTPD_DIR`. A nonempty client network list and a firewall zone are required; an empty list stops the installation. The role ends with `make service.check` (D4, D5).
@@ -430,7 +438,7 @@ Ansible role: from a cloned repository, installs through the Make rules and conf
 Role task order:
 
 1. Validate inputs: `TFTPD_CLIENT_NETWORKS` nonempty, `TFTPD_FIREWALL_ZONE` set, `TFTPD_PORT` numeric, paths absolute and without whitespace.
-2. Preflight: the distribution TFTP units (`tftp.socket`, `tftp.service`) are inactive, the `TFTPD_PORT` UDP port is free or held by atftpd, and firewalld is active.
+2. Preflight: the distribution TFTP units (`tftp.socket`, `tftp.service`) are inactive and not enabled, `/etc/xinetd.d/tftp` is absent, the `TFTPD_PORT` UDP port is free or listed for `atftpd.socket` by `systemctl list-sockets`, and firewalld is active. Port occupancy alone cannot separate the two servers: on a Rocky 10.2 container `tftp.socket` and `atftpd.socket` both started and both showed systemd as the holder.
 3. Install the build packages from the installation procedure, then run the Make rules `service.setup` and `install`.
 4. Create the `TFTPD_DEVICE_DIRS` directories under `TFTPD_DIR` and check owner and mode.
 5. Add the firewalld rules (below) for each client network.
@@ -439,7 +447,7 @@ Role task order:
 
 Firewalld rules: with the default port 69, one rich rule per client network in `TFTPD_FIREWALL_ZONE` admits the firewalld `tftp` service from that network. With a non-default port, one rich rule per client network admits a role-defined firewalld service on `TFTPD_PORT` that carries a conntrack helper for that port. This is the design intent; whether the helper admits the server-selected transfer ports is verified by M8 T3.
 
-Out of scope: publishing boot files (operator procedure), FIT signature verification, server redundancy, SELinux policy changes, Debian targets, device-specific acceptance (M6), capacity measurement (M5), recursive permission policy (M3), role implementation and host acceptance (M8).
+Out of scope: publishing boot files and the publication procedure (M3), FIT signature verification, server redundancy, SELinux policy changes, Debian targets, device-specific acceptance (M6), capacity measurement (M5), recursive permission policy (M3), role implementation and host acceptance (M8).
 
 ##### Completion Criteria
 
@@ -523,6 +531,8 @@ Out of scope: starting the socket or adding boot enablement beyond what `make in
 - A real client downloads a published file through the firewalld rule, and the downloaded bytes match.
 - With a non-default `TFTPD_PORT`, the same download succeeds through the rule that follows the configured port.
 - After the role runs, the socket is enabled by `make install` and not started.
+- The role reports the SELinux mode and the context of `TFTPD_DIR`, and both match `getenforce` and `ls -Zd` on the host.
+- The role stops before any change when a distribution TFTP socket is active or enabled, or when the client network list, the firewall zone, or `TFTPD_PORT` is invalid.
 
 ##### Dependencies And Decisions
 
@@ -545,9 +555,11 @@ The steps below are proposals; listing them does not authorize implementation.
 
 | Label | Layer | Method | Environment | Expected Result |
 | --- | --- | --- | --- | --- |
-| T1 | Integration | Run the role on a host, then `make service.check`; inspect firewalld rules, directories, and socket state. | Rocky 8.10 and 10.2 hosts | Check prints PASS; one rule per client network; device directories under `TFTPD_DIR` are `root:root 0755`; socket enabled by `make install` and not started. |
+| T1 | Integration | Run the role on a host, then `make service.check`; inspect firewalld rules, directories, and socket state, and compare the role's SELinux report with `getenforce` and `ls -Zd`. | Rocky 8.10 and 10.2 hosts | Check prints PASS; one rule per client network; device directories under `TFTPD_DIR` are `root:root 0755`; socket enabled by `make install` and not started; reported SELinux mode and context equal the host's. |
 | T2 | Network integration | Transfer a published file through the firewalld `tftp` service from a real client (open item (b)). | Rocky 8.10 and 10.2 hosts and a client on a separate network path | The downloaded bytes match the published file. |
 | T3 | Network integration | Set `TFTPD_PORT` to a non-default value, run the role, and transfer a published file from a real client. | Rocky 8.10 and 10.2 hosts and a client on a separate network path | The downloaded bytes match the published file; the rule names the configured port. |
+| T4 | Integration | Enable `tftp.socket` from the `tftp-server` package, then run the role. | Rocky 8.10 and 10.2 hosts | The role stops before any change; `atftpd.socket` and the firewalld rules are unchanged. |
+| T5 | Integration | Run the role three times: with an empty client network list, without a firewall zone, and with a non-numeric `TFTPD_PORT`. | Rocky 8.10 and 10.2 hosts | Each run fails with the setting named in its message and changes nothing. |
 
 ##### Verification Results
 
@@ -556,6 +568,8 @@ The steps below are proposals; listing them does not authorize implementation.
 | T1 | Not run | Rocky 8.10 and 10.2 hosts | Pending | Role is not written. |
 | T2 | Not run | Rocky 8.10 and 10.2 hosts and a client | Pending | Item (b) is unverified. |
 | T3 | Not run | Rocky 8.10 and 10.2 hosts and a client | Pending | Non-default port is unverified. |
+| T4 | Not run | Rocky 8.10 and 10.2 hosts | Pending | Competing-server refusal is unverified. |
+| T5 | Not run | Rocky 8.10 and 10.2 hosts | Pending | Input validation is unverified. |
 
 ##### Closure Evidence
 

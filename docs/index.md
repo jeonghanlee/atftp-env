@@ -20,6 +20,8 @@ The intended reader administers Linux services. The installation and acceptance 
 | Reader goal | Authoritative page |
 | --- | --- |
 | Start, publish, replace, stop, resume, restart, or check reboot behavior | [Operating scenarios](USER_GUIDE.md) |
+| Publish a file under a versioned name, or return to an earlier version | [Publish a versioned file](PUBLISH.md), [Roll back a published file](REVERT.md) |
+| Bring an existing published tree into line with the publication rules | [Migrate an existing published tree](MIGRATE.md) |
 | Select and install another source version | [Program update](UPDATE.md) |
 | Restore the recorded source and configuration | [Program recovery](RECOVERY.md) |
 | Remove programs and units while retaining data | [Service removal](UNINSTALL.md) |
