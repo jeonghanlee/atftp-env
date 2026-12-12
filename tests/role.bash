@@ -1,0 +1,135 @@
+#!/bin/bash -p
+
+# Runs the Ansible role against Rocky Linux containers with real systemd.
+# Requires docker, ansible-playbook, and the community.docker collection on this host.
+
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+unset BASH_ENV ENV
+# shellcheck source=tests/lib.bash
+source "${BASH_SOURCE[0]%/*}/lib.bash"
+
+readonly IMAGE=atftp-role-base:8.10
+readonly PLAY_TIMEOUT=1800
+readonly READY_TIMEOUT=60
+readonly NETWORKS='["192.0.2.0/24","198.51.100.0/24"]'
+declare -a CONTAINERS=()
+declare PLAY_STATUS=0 PLAY_OUTPUT=''
+
+function cleanup {
+    local status=$? name
+    for name in "${CONTAINERS[@]}"; do
+        docker rm --force "$name" >/dev/null 2>&1 || true
+    done
+    if (( TEST_FAILED != 0 )); then status=1; fi
+    finish "$status"
+    if (( status == 0 )); then
+        printf '%s\n' 'PASS: Ansible role on a Rocky Linux 8.10 container'
+    fi
+    exit "$status"
+}
+
+function start_container {
+    local name=$1 state deadline
+    CONTAINERS+=("$name")
+    run docker run --detach --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock --name "$name" "$IMAGE"
+    deadline=$((SECONDS + READY_TIMEOUT))
+    until state=$(docker exec "$name" systemctl is-system-running 2>/dev/null) && [[ $state == running ]]; do
+        if (( SECONDS >= deadline )); then
+            printf '[ABORT] container %s did not reach running: %s\n' "$name" "$state" >&2
+            exit 1
+        fi
+        sleep 1
+    done
+}
+
+function play {
+    local name=$1 extra=$2
+    PLAY_STATUS=0
+    PLAY_OUTPUT=$(cd -- "$TEST_ROOT/tests/role" && ANSIBLE_CONFIG=ansible.cfg timeout "$PLAY_TIMEOUT" \
+        ansible-playbook playbook.yml -i "$name," -c community.docker.docker -e "$extra" 2>&1) || PLAY_STATUS=$?
+    printf '%s\n' "$PLAY_OUTPUT" >> "$WORKSPACE/play.log"
+}
+
+function inside {
+    local name=$1
+    shift
+    docker exec "$name" "$@"
+}
+
+function main {
+    local c1=atftp-role-t1 c2=atftp-role-t2 c3=atftp-role-t3 c4=atftp-role-t4
+    local before after rules extra
+    require 'docker is available' command -v docker
+    require 'ansible-playbook is available' command -v ansible-playbook
+    WORKSPACE=$(mktemp -d "$TEST_ROOT/work/tmp/atftp-role.XXXXXX")
+    run docker build --quiet --tag "$IMAGE" "$TEST_ROOT/tests/role"
+    extra='{"TFTPD_CLIENT_NETWORKS":'"$NETWORKS"',"TFTPD_FIREWALL_ZONE":"public"}'
+
+    # T1: valid inputs on a container without the service.
+    start_container "$c1"
+    play "$c1" "$extra"
+    require 'T1 role run exits zero' test "$PLAY_STATUS" -eq 0
+    require 'T1 service.check prints the pass line' \
+        bash -c 'docker exec "$1" make -C /opt/src/atftp-env service.check | grep -qx "PASS: installed service configuration"' _ "$c1"
+    require 'T1 published root is root:atftp 0755' \
+        test "$(inside "$c1" stat -c '%U:%G %a' /srv/tftp)" = 'root:atftp 755'
+    require 'T1 device1 is root:root 0755' test "$(inside "$c1" stat -c '%U:%G %a' /srv/tftp/device1)" = 'root:root 755'
+    require 'T1 device2 is root:root 0755' test "$(inside "$c1" stat -c '%U:%G %a' /srv/tftp/device2)" = 'root:root 755'
+    require 'T1 socket is enabled' test "$(inside "$c1" systemctl is-enabled atftpd.socket)" = enabled
+    require 'T1 socket is not started' test "$(docker exec "$c1" systemctl is-active atftpd.socket || true)" = inactive
+    require 'T1 options disable multicast' inside "$c1" grep -q -- '--no-multicast' /opt/atftp/atftpd.conf
+
+    # T4, default port: one tftp service rule per client network.
+    rules=$(inside "$c1" firewall-cmd --zone=public --list-rich-rules)
+    require 'T4 rule for the first client network' \
+        grep -qx 'rule family="ipv4" source address="192.0.2.0/24" service name="tftp" accept' <<< "$rules"
+    require 'T4 rule for the second client network' \
+        grep -qx 'rule family="ipv4" source address="198.51.100.0/24" service name="tftp" accept' <<< "$rules"
+    require 'T4 two rules in the zone' test "$(wc -l <<< "$rules")" -eq 2
+
+    # T5: a second run leaves the check passing and the state unchanged.
+    before=$(inside "$c1" bash -c 'stat -c "%n %U:%G %a" /srv/tftp/* ; firewall-cmd --zone=public --list-rich-rules | sort')
+    play "$c1" "$extra"
+    require 'T5 second run exits zero' test "$PLAY_STATUS" -eq 0
+    after=$(inside "$c1" bash -c 'stat -c "%n %U:%G %a" /srv/tftp/* ; firewall-cmd --zone=public --list-rich-rules | sort')
+    require 'T5 directories and rules are unchanged' test "$before" = "$after"
+
+    # T4, non-default port: the service and the rules follow TFTPD_PORT.
+    start_container "$c2"
+    play "$c2" '{"TFTPD_CLIENT_NETWORKS":'"$NETWORKS"',"TFTPD_FIREWALL_ZONE":"public","TFTPD_PORT":6969}'
+    require 'T4 run with a non-default port exits zero' test "$PLAY_STATUS" -eq 0
+    require 'T4 service atftpd names the configured port' \
+        test "$(inside "$c2" firewall-cmd --permanent --service=atftpd --get-ports)" = '6969/udp'
+    rules=$(inside "$c2" firewall-cmd --zone=public --list-rich-rules)
+    require 'T4 rules name the atftpd service' test "$(grep -c 'service name="atftpd" accept' <<< "$rules")" -eq 2
+    require 'T4 no rule uses the tftp service' test "$(grep -c 'service name="tftp"' <<< "$rules" || true)" -eq 0
+
+    # T2: a distribution TFTP socket stops the role before any change.
+    start_container "$c3"
+    run docker exec "$c3" dnf install -y tftp-server
+    run docker exec "$c3" systemctl enable tftp.socket
+    play "$c3" "$extra"
+    require 'T2 run fails' test "$PLAY_STATUS" -ne 0
+    require 'T2 message names tftp.socket' grep -q 'tftp.socket is active or enabled' <<< "$PLAY_OUTPUT"
+    require 'T2 no atftpd socket unit' bash -c '! docker exec "$1" systemctl cat atftpd.socket >/dev/null 2>&1' _ "$c3"
+    require 'T2 no checkout' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c3"
+    require 'T2 no firewalld rule' test -z "$(inside "$c3" firewall-cmd --zone=public --list-rich-rules)"
+
+    # T3: invalid inputs stop the role before any change and name the setting.
+    start_container "$c4"
+    play "$c4" '{"TFTPD_CLIENT_NETWORKS":[],"TFTPD_FIREWALL_ZONE":"public"}'
+    require 'T3 empty client networks fail' test "$PLAY_STATUS" -ne 0
+    require 'T3 message names TFTPD_CLIENT_NETWORKS' grep -q 'TFTPD_CLIENT_NETWORKS must be' <<< "$PLAY_OUTPUT"
+    play "$c4" '{"TFTPD_CLIENT_NETWORKS":'"$NETWORKS"'}'
+    require 'T3 missing zone fails' test "$PLAY_STATUS" -ne 0
+    require 'T3 message names TFTPD_FIREWALL_ZONE' grep -q 'TFTPD_FIREWALL_ZONE must' <<< "$PLAY_OUTPUT"
+    play "$c4" '{"TFTPD_CLIENT_NETWORKS":'"$NETWORKS"',"TFTPD_FIREWALL_ZONE":"public","TFTPD_PORT":"abc"}'
+    require 'T3 non-numeric port fails' test "$PLAY_STATUS" -ne 0
+    require 'T3 message names TFTPD_PORT' grep -q 'TFTPD_PORT must be' <<< "$PLAY_OUTPUT"
+    require 'T3 no checkout after the three runs' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c4"
+    require 'T3 no firewalld rule after the three runs' test -z "$(inside "$c4" firewall-cmd --zone=public --list-rich-rules)"
+}
+
+trap cleanup EXIT
+main

@@ -1,0 +1,14 @@
+---
+- name: Check the installed service configuration
+  ansible.builtin.command:
+    cmd: make service.check
+    chdir: "{{ atftp_checkout_dir }}"
+  register: atftp_check
+  changed_when: false
+
+- name: Require the check result line
+  ansible.builtin.assert:
+    that:
+      - "'PASS: installed service configuration' in atftp_check.stdout"
+    quiet: true
+    fail_msg: "make service.check did not print PASS: installed service configuration."

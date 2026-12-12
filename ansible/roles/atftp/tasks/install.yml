@@ -1,0 +1,48 @@
+---
+# The dnf module needs python3-dnf in the Ansible interpreter, which Rocky 8
+# does not provide for python3.9, so the command line tool is used instead.
+- name: Install the build and service packages
+  ansible.builtin.command:
+    argv: "{{ ['dnf', 'install', '-y'] + atftp_packages }}"
+  register: atftp_dnf
+  changed_when: "'Nothing to do' not in atftp_dnf.stdout"
+
+- name: Create the parent of the checkout
+  ansible.builtin.file:
+    path: "{{ atftp_checkout_dir | dirname }}"
+    state: directory
+    mode: "0755"
+
+- name: Fetch the repository with the Make rules
+  ansible.builtin.git:
+    repo: "{{ atftp_repo_url }}"
+    version: "{{ atftp_repo_version }}"
+    dest: "{{ atftp_checkout_dir }}"
+    update: false
+
+- name: Write the site settings
+  ansible.builtin.copy:
+    dest: "{{ atftp_checkout_dir }}/configure/CONFIG_SITE.local"
+    content: |
+      TFTPD_PORT={{ TFTPD_PORT }}
+      TFTPD_MULTICAST={{ TFTPD_MULTICAST }}
+      TFTPD_DIR={{ TFTPD_DIR }}
+    mode: "0644"
+
+- name: Fetch the upstream source
+  ansible.builtin.command:
+    cmd: make init
+    chdir: "{{ atftp_checkout_dir }}"
+    creates: "{{ atftp_checkout_dir }}/atftp-src"
+
+- name: Build the upstream source
+  ansible.builtin.command:
+    cmd: make build
+    chdir: "{{ atftp_checkout_dir }}"
+  changed_when: true
+
+- name: Install the programs, configuration, and units
+  ansible.builtin.command:
+    cmd: make install
+    chdir: "{{ atftp_checkout_dir }}"
+  changed_when: true

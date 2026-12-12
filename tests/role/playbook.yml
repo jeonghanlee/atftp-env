@@ -1,0 +1,6 @@
+---
+- name: Install and configure atftpd
+  hosts: all
+  gather_facts: true
+  roles:
+    - role: atftp

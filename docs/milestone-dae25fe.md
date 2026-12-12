@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M4 or M5 (both Ready); review the plan of the one the owner selects before implementation. M6 waits for G1 and M8 waits for G2.
+Next session entry point: `docs/milestone-dae25fe.md`, M9 (In progress, T1 to T5 passed); commit the role and its tests, record landing evidence, then close M9. M8 (plan accepted and authorized 2026-12-12) is in progress and closes after M9. M4 and M5 stay Ready; M6 waits for G1.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -24,9 +24,10 @@ This document separates implemented behavior, observed verification, and propose
 | M5 | Concurrent boot capacity plan | Milestone | Not started | Yes | none | Approved measurement criteria and repeatable real-client load procedure. [Detail](#m5---concurrent-boot-capacity-plan). |
 | G1 | Representative device information and access | External gate | Open | No | none | Device owners provide boot information and access to representative BLM and PSC devices. [Detail](#g1---representative-device-information-and-access). |
 | M6 | U-Boot device acceptance | Milestone | Blocked | No | G1 | Actual downloads, boot, and recovery meet device-specific criteria. [Detail](#m6---u-boot-device-acceptance). |
-| M7 | Service installation and configuration design | Milestone | Complete | No | D3, D4, D5, D6, D7, D8 | Reviewed design and verified Make installation path for a safe, predictable, reliable, easily configured service; role implementation and host acceptance follow in M8. [Detail](#m7---service-installation-and-configuration-design). |
-| G2 | Verification hosts and real client | External gate | Open | No | none | Rocky 8.10 and 10.2 test hosts with firewalld and a real TFTP client are provided. [Detail](#g2---verification-hosts-and-real-client). |
-| M8 | Ansible role implementation and host acceptance | Milestone | Blocked | No | M7, G2, D4, D5, D7, D8 | Role installs and configures supported hosts; a real client download succeeds through the firewalld rule. [Detail](#m8---ansible-role-implementation-and-host-acceptance). |
+| M7 | Service installation and configuration design | Milestone | Complete | No | D3, D4, D5, D6, D7, D8 | Reviewed design and verified Make installation path for a safe, predictable, reliable, easily configured service; role implementation follows in M9 and network acceptance in M8. [Detail](#m7---service-installation-and-configuration-design). |
+| G2 | Verification hosts and real client | External gate | Open | No | none | A Rocky 8.10 test host with firewalld and SELinux active, and a real TFTP client, are provided for host acceptance. [Detail](#g2---verification-hosts-and-real-client). |
+| M9 | Ansible role implementation and container verification | Milestone | In progress | No | M7, D4, D5, D7, D8, D11, D12 | Role installs and configures a Rocky 8.10 container; input validation, preflight, and a second run behave as designed. [Detail](#m9---ansible-role-implementation-and-container-verification). |
+| M8 | Ansible role network acceptance on containers | Milestone | In progress | No | M9, D4, D5, D7, D8, D12, D13 | A client container on a listed network downloads a published file through the firewalld rule; an unlisted network is refused. [Detail](#m8---ansible-role-network-acceptance-on-containers). |
 
 ### Decisions
 
@@ -42,6 +43,9 @@ This document separates implemented behavior, observed verification, and propose
 | D8 | Setting names: `TFTPD_CLIENT_NETWORKS` (required), `TFTPD_FIREWALL_ZONE` (required), `TFTPD_DEVICE_DIRS` (default `device1 device2`), `TFTPD_MULTICAST` (default `0`; `1` enables the multicast options). | 2026-12-09 |
 | D9 | Publication is done by operators with sudo privileges; there is no separate publisher account. Published directories below the published root are `root:root` `0755`, the published root stays `root:atftp` `0755`, and published files are `root:root` `0644` unless a later decision changes the modes. | 2026-12-09 |
 | D10 | Published tree policy: operators publish by copy; no group or other write bit; symlinks are relative and resolve inside the published root; no name starting with a dot; no extended ACL entry; the tree is checked by read-only inspection, and migration of an existing tree reports violations without changing content. | 2026-12-09 |
+| D11 | The Ansible role is tracked in this repository at `ansible/roles/atftp/`. | 2026-12-12 |
+| D12 | Role verification covers Rocky 8.10 only; Rocky 10.2 is left out. | 2026-12-12 |
+| D13 | Role network behavior is verified with a Rocky 8.10 server container and client containers on separate Docker networks; SELinux and Rocky kernel behavior are left to host acceptance under G2. | 2026-12-12 |
 
 ### Milestone Details
 
@@ -447,13 +451,13 @@ Role task order:
 
 Firewalld rules: with the default port 69, one rich rule per client network in `TFTPD_FIREWALL_ZONE` admits the firewalld `tftp` service from that network. With a non-default port, one rich rule per client network admits a role-defined firewalld service on `TFTPD_PORT` that carries a conntrack helper for that port. This is the design intent; whether the helper admits the server-selected transfer ports is verified by M8 T3.
 
-Out of scope: publishing boot files and the publication procedure (M3), FIT signature verification, server redundancy, SELinux policy changes, Debian targets, device-specific acceptance (M6), capacity measurement (M5), recursive permission policy (M3), role implementation and host acceptance (M8).
+Out of scope: publishing boot files and the publication procedure (M3), FIT signature verification, server redundancy, SELinux policy changes, Debian targets, device-specific acceptance (M6), capacity measurement (M5), recursive permission policy (M3), role implementation (M9), network acceptance (M8).
 
 ##### Completion Criteria
 
 - Settings, defaults, and variable names are reviewed and accepted by the owner.
 - The Make installation path passes its existing suites with the multicast default changed.
-- The role design (settings, task order, preflight) is reviewed; implementation and host acceptance belong to M8.
+- The role design (settings, task order, preflight) is reviewed; implementation belongs to M9 and network acceptance to M8.
 - Open verification items (a) and (c) in the Test Plan have observed results; item (b) belongs to M8.
 
 ##### Dependencies And Decisions
@@ -492,7 +496,77 @@ The steps below are the accepted plan.
 
 ##### Closure Evidence
 
-Completed 2026-12-11. The setting names, defaults, and role design were accepted on 2026-12-11 (D3 to D8). Deliverables: the multicast default and `TFTPD_MULTICAST` in `configure/CONFIG_SITE`, the row in `docs/SERVICE.md`, and the design in this record. The implementation landed in commit 8a229a0. Observed 2026-12-12T01:36:38Z after `git fetch`: `origin/master` is 5236ecc, which contains 8a229a0, and `configure/CONFIG_SITE` and `docs/SERVICE.md` show no difference between 8a229a0 and `origin/master` (`git branch -r --contains 8a229a0`, `git diff --stat 8a229a0 origin/master -- <paths>`). T1 to T3 passed; T1 compares the design with the repository at 5236ecc. Role implementation and host acceptance belong to M8, which waits for G2. This record is committed after 5236ecc.
+Completed 2026-12-11. The setting names, defaults, and role design were accepted on 2026-12-11 (D3 to D8). Deliverables: the multicast default and `TFTPD_MULTICAST` in `configure/CONFIG_SITE`, the row in `docs/SERVICE.md`, and the design in this record. The implementation landed in commit 8a229a0. Observed 2026-12-12T01:36:38Z after `git fetch`: `origin/master` is 5236ecc, which contains 8a229a0, and `configure/CONFIG_SITE` and `docs/SERVICE.md` show no difference between 8a229a0 and `origin/master` (`git branch -r --contains 8a229a0`, `git diff --stat 8a229a0 origin/master -- <paths>`). T1 to T3 passed; T1 compares the design with the repository at 5236ecc. Role implementation belongs to M9 and network acceptance to M8, which waits for M9. This record is committed after 5236ecc.
+
+#### M9 - Ansible role implementation and container verification
+
+Origin: dae25fe / M9
+Identity History: none
+GitHub Issue: none
+Status: In progress
+
+##### Summary
+
+Implement the Ansible role designed in M7 in this repository and verify, on a Rocky 8.10 container with real systemd, the parts that need neither a firewalld traffic path nor a separate client.
+
+##### Scope
+
+The role at `ansible/roles/atftp/`, following the M7 design and its task order: input validation, preflight, installation through the Make rules `service.setup` and `install`, device directories under `TFTPD_DIR`, firewalld rules per client network, SELinux state report, and `make service.check` as the last step. A Bash test script under `tests/` runs the role against the container and reads the results.
+
+The firewalld tasks and the SELinux report are written here. Their behavior with a real client belongs to M8, and host-level behavior to G2.
+
+Out of scope: starting the socket or adding boot enablement beyond what `make install` performs (D5), publishing boot files, Rocky 10.2 (D12), firewalld traffic and real client downloads (M8), device-specific acceptance (M6), capacity measurement (M5).
+
+##### Completion Criteria
+
+- The role exists at `ansible/roles/atftp/` and implements the seven steps of the M7 task order.
+- On a Rocky 8.10 container without the service installed, the role installs it and `make service.check` prints `PASS: installed service configuration`.
+- The device directories under `TFTPD_DIR` are `root:root 0755`, and after the role runs the socket is enabled by `make install` and not started.
+- The role stops before any change when `tftp.socket` from the distribution package is active or enabled, and when the client network list is empty, the firewall zone is unset, or `TFTPD_PORT` is not numeric; each message names the setting.
+- A second run of the role on the same container ends with `make service.check` passing and leaves the directories and firewalld rules unchanged.
+- The firewalld rule check (T4) has an observed result or is recorded as moved to M8 with its reason.
+
+##### Dependencies And Decisions
+
+M7, D4, D5, D7, D8, D11, D12. Observed 2026-12-12: Ansible reaches the container through the `community.docker.docker` connection with Python 3.9, which the Rocky 8.10 image does not carry by default; firewalld runs inside the container. Under Python 3.9 the `dnf` and `firewalld` modules cannot import their libraries and `service_facts` omits socket units, so the role uses `dnf`, `firewall-cmd`, and `systemctl` commands.
+
+##### Implementation Plan
+
+Plan Status: accepted
+Plan Acceptance: 2026-12-12, owner acceptance of this plan in session
+Implementation Authorization: 2026-12-12, owner authorization of this plan in session
+Superseded Plan Artifacts: none
+
+The steps below are the accepted plan.
+
+1. Establish the container and the connection: a Rocky 8.10 container with real systemd and no service installed, and an Ansible connection from this host to it. Closes with a successful `ansible -m ping` result.
+2. Write `ansible/roles/atftp/` (defaults, input validation, preflight, installation, device directories, firewalld rules, SELinux report, final check). Closes with T1.
+3. Write the Bash test script under `tests/` that builds the container, runs the role, and reads the results. Closes with T1 to T5 run through it.
+4. Run T1 to T5, record the observed results, and record the checks that need a client in M8 and a host under G2.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run the role with valid inputs, then `make service.check`; read directory owner and mode and the socket state. | Rocky 8.10 privileged container, real systemd, service not installed | Check prints PASS; device directories under `TFTPD_DIR` are `root:root 0755`; socket enabled and not started. |
+| T2 | Integration | Enable `tftp.socket` from the `tftp-server` package, then run the role. | Same container | The role stops before any change; `atftpd.socket` is not installed and the firewalld rules are unchanged. |
+| T3 | Integration | Run the role three times: with an empty client network list, without a firewall zone, and with a non-numeric `TFTPD_PORT`. | Same container | Each run fails with the setting named in its message and changes nothing. |
+| T4 | Integration | Run the role with two client networks, default port and a non-default `TFTPD_PORT`, then read the rules with `firewall-cmd`. | Same container with firewalld running | One rule per client network; with the non-default port the rule names the configured port. Moves to M8 when firewalld cannot run in the container. |
+| T5 | Integration | Run the role a second time on the container of T1, then `make service.check`. | Same container | Check prints PASS; directories and firewalld rules equal those after the first run. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-12 | Rocky 8.10 privileged container, real systemd, image from `tests/role/Dockerfile` | Pass | Tree: fe542dd plus the uncommitted role under `ansible/roles/atftp/` and `tests/role.bash`; the role fetched the repository at `master` on the target. `bash tests/role.bash`: 32 `[PASS]`, 0 `[FAIL]`, final PASS line; log stays local under `work/tmp/`. Role run exited 0; `make service.check` printed `PASS: installed service configuration`; `/srv/tftp` is `root:atftp` 755; `device1` and `device2` are `root:root` 755; `atftpd.socket` is enabled and inactive; installed options contain `--no-multicast`. |
+| T2 | 2026-12-12 | Rocky 8.10 privileged container, real systemd, image from `tests/role/Dockerfile` | Pass | Tree: fe542dd plus the uncommitted role under `ansible/roles/atftp/` and `tests/role.bash`; the role fetched the repository at `master` on the target. `bash tests/role.bash`: 32 `[PASS]`, 0 `[FAIL]`, final PASS line; log stays local under `work/tmp/`. With `tftp-server` installed and `tftp.socket` enabled, the role failed and its message names `tftp.socket`; afterwards no `atftpd.socket` unit, no checkout, and no firewalld rich rule existed. |
+| T3 | 2026-12-12 | Rocky 8.10 privileged container, real systemd, image from `tests/role/Dockerfile` | Pass | Tree: fe542dd plus the uncommitted role under `ansible/roles/atftp/` and `tests/role.bash`; the role fetched the repository at `master` on the target. `bash tests/role.bash`: 32 `[PASS]`, 0 `[FAIL]`, final PASS line; log stays local under `work/tmp/`. The three runs (empty client network list, no firewall zone, `TFTPD_PORT` `abc`) each failed with a message naming `TFTPD_CLIENT_NETWORKS`, `TFTPD_FIREWALL_ZONE`, and `TFTPD_PORT`; afterwards no checkout and no firewalld rich rule existed. |
+| T4 | 2026-12-12 | Rocky 8.10 privileged container, real systemd, image from `tests/role/Dockerfile`, firewalld running | Pass | Tree: fe542dd plus the uncommitted role under `ansible/roles/atftp/` and `tests/role.bash`; the role fetched the repository at `master` on the target. `bash tests/role.bash`: 32 `[PASS]`, 0 `[FAIL]`, final PASS line; log stays local under `work/tmp/`. Default port: the `public` zone lists two rich rules naming the `tftp` service, one per client network. `TFTPD_PORT` 6969: the permanent service `atftpd` lists `6969/udp`, two rich rules name `atftpd`, and none names `tftp`. Not observed: that the conntrack helper admits transfer ports; that belongs to M8 T3. |
+| T5 | 2026-12-12 | Rocky 8.10 privileged container, real systemd, image from `tests/role/Dockerfile` | Pass | Tree: fe542dd plus the uncommitted role under `ansible/roles/atftp/` and `tests/role.bash`; the role fetched the repository at `master` on the target. `bash tests/role.bash`: 32 `[PASS]`, 0 `[FAIL]`, final PASS line; log stays local under `work/tmp/`. The second run exited 0 and the `/srv/tftp` entries with their owner and mode, and the `public` zone rich rules, were identical before and after it. |
+
+##### Closure Evidence
+
+None.
 
 #### G2 - Verification hosts and real client
 
@@ -500,76 +574,67 @@ Origin: dae25fe / G2
 Identity History: none
 Status: Open
 
-Condition: Provide Rocky Linux 8.10 and 10.2 test hosts with firewalld active, and a real TFTP client on a separate network path.
+Condition: Provide a Rocky Linux 8.10 test host (a VM or a physical host) with firewalld and SELinux active, and a real TFTP client on a separate network path.
 
 Responsible party: Owner (test host provisioning).
-Affected work: M8.
-Completion criterion: Both hosts are reachable for installation with firewalld active, and the client reaches them across the firewalld zone.
+Affected work: none until a host acceptance milestone is created; M8 no longer depends on this gate (D13).
+Completion criterion: The host is reachable for installation with firewalld active, and the client reaches it across the firewalld zone.
 Observed result: Not provided.
 Closure evidence: None.
 
-#### M8 - Ansible role implementation and host acceptance
+#### M8 - Ansible role network acceptance on containers
 
 Origin: dae25fe / M8
 Identity History: none
 GitHub Issue: none
-Status: Blocked
+Status: In progress
 
 ##### Summary
 
-Implement the Ansible role designed in M7 and verify it on supported Rocky Linux hosts with a real client.
+Verify the firewalld rules that the role from M9 creates, with real TFTP clients on separate Docker networks against a Rocky 8.10 server container.
 
 ##### Scope
 
-The role in this repository, following the M7 design: installation through the Make rules, one firewalld rule per client network that admits the complete TFTP exchange (the firewalld `tftp` service for the default port 69, rules that follow `TFTPD_PORT` otherwise), SELinux state report, preflight, device directories under `TFTPD_DIR`, and `make service.check` as the last step.
+One server container with the role applied, a client container on the first of two Docker networks, which is inside `TFTPD_CLIENT_NETWORKS`, and a client container on the second, which is outside it. The server container is attached to both networks. The client is the `atftp` program built by the same Make rules. The default port and a non-default `TFTPD_PORT` are both exercised.
 
-Out of scope: starting the socket or adding boot enablement beyond what `make install` performs (D5), publishing boot files, device-specific acceptance (M6), capacity measurement (M5).
+Out of scope: the SELinux report and Rocky kernel behavior, which need a Rocky host (G2, D13), writing the role and its container checks (M9), starting the socket or adding boot enablement beyond what `make install` performs (D5), publishing boot files, Rocky 10.2 (D12), device-specific acceptance (M6), capacity measurement (M5).
 
 ##### Completion Criteria
 
-- The role installs and configures Rocky 8.10 and 10.2 hosts, and `make service.check` prints `PASS: installed service configuration`.
-- A real client downloads a published file through the firewalld rule, and the downloaded bytes match.
-- With a non-default `TFTPD_PORT`, the same download succeeds through the rule that follows the configured port.
-- After the role runs, the socket is enabled by `make install` and not started.
-- The role reports the SELinux mode and the context of `TFTPD_DIR`, and both match `getenforce` and `ls -Zd` on the host.
-- The role stops before any change when a distribution TFTP socket is active or enabled, or when the client network list, the firewall zone, or `TFTPD_PORT` is invalid.
+- A client inside `TFTPD_CLIENT_NETWORKS` downloads a published file through the firewalld rule, and the downloaded file is byte-identical to the published file.
+- A client outside `TFTPD_CLIENT_NETWORKS` does not receive the file.
+- With a non-default `TFTPD_PORT`, the same two results hold, and whether the conntrack helper loads in the Docker host kernel is recorded.
 
 ##### Dependencies And Decisions
 
-M7, G2, D4, D5, D7, D8. Resume as Not started.
+M9, D4, D5, D7, D8, D12, D13. On 2026-12-12 the owner chose container clients in place of a test host (D13); the host acceptance that remains is under G2.
 
 ##### Implementation Plan
 
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
+Plan Status: accepted
+Plan Acceptance: 2026-12-12, owner acceptance of this plan in session
+Implementation Authorization: 2026-12-12, owner authorization of this plan in session
 Superseded Plan Artifacts: none
 
-The steps below are proposals; listing them does not authorize implementation.
-
-1. Write the role from the accepted M7 design.
-2. Run the role on the test hosts and inspect the result.
-3. Download a published file from the real client and compare the bytes.
+1. Add the server container, the two Docker networks, and the two client containers to a test script under `tests/`. Closes with a successful container start and a recorded client address on each network.
+2. Run T1 to T3 through that script against the role from M9.
+3. Record the observed results, including the helper outcome, and leave host acceptance to G2.
 
 ##### Test Plan
 
 | Label | Layer | Method | Environment | Expected Result |
 | --- | --- | --- | --- | --- |
-| T1 | Integration | Run the role on a host, then `make service.check`; inspect firewalld rules, directories, and socket state, and compare the role's SELinux report with `getenforce` and `ls -Zd`. | Rocky 8.10 and 10.2 hosts | Check prints PASS; one rule per client network; device directories under `TFTPD_DIR` are `root:root 0755`; socket enabled by `make install` and not started; reported SELinux mode and context equal the host's. |
-| T2 | Network integration | Transfer a published file through the firewalld `tftp` service from a real client (open item (b)). | Rocky 8.10 and 10.2 hosts and a client on a separate network path | The downloaded bytes match the published file. |
-| T3 | Network integration | Set `TFTPD_PORT` to a non-default value, run the role, and transfer a published file from a real client. | Rocky 8.10 and 10.2 hosts and a client on a separate network path | The downloaded bytes match the published file; the rule names the configured port. |
-| T4 | Integration | Enable `tftp.socket` from the `tftp-server` package, then run the role. | Rocky 8.10 and 10.2 hosts | The role stops before any change; `atftpd.socket` and the firewalld rules are unchanged. |
-| T5 | Integration | Run the role three times: with an empty client network list, without a firewall zone, and with a non-numeric `TFTPD_PORT`. | Rocky 8.10 and 10.2 hosts | Each run fails with the setting named in its message and changes nothing. |
+| T1 | Network integration | Publish a file under a device directory, apply the role with the client container's network as `TFTPD_CLIENT_NETWORKS`, and download the file with the `atftp` client. | Rocky 8.10 server container with firewalld running; client container on a separate Docker network | The downloaded file is byte-identical to the published file (`cmp`). |
+| T2 | Network integration | Download the same file from a client container on a network that is not in `TFTPD_CLIENT_NETWORKS`; then stop firewalld on the server and download again, start firewalld, confirm the rules are restored, and download a third time. | Same server; client container on the second Docker network | Refused with firewalld running, received with firewalld stopped (byte-identical), refused again after firewalld starts. |
+| T3 | Network integration | Set `TFTPD_PORT` to a non-default value, apply the role, and repeat T1 and the refusal of T2 (without the firewalld stop and start). | Same containers | The T1 download and the T2 refusal repeat on the configured port; the helper outcome is recorded. |
 
 ##### Verification Results
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| T1 | Not run | Rocky 8.10 and 10.2 hosts | Pending | Role is not written. |
-| T2 | Not run | Rocky 8.10 and 10.2 hosts and a client | Pending | Item (b) is unverified. |
-| T3 | Not run | Rocky 8.10 and 10.2 hosts and a client | Pending | Non-default port is unverified. |
-| T4 | Not run | Rocky 8.10 and 10.2 hosts | Pending | Competing-server refusal is unverified. |
-| T5 | Not run | Rocky 8.10 and 10.2 hosts | Pending | Input validation is unverified. |
+| T1 | 2026-12-12 | Rocky 8.10 server container with firewalld running, listed client on its own Docker network | Pass | `bash tests/role-network.bash`: 18 `[PASS]`, 0 `[FAIL]`, final PASS line; log stays local under `work/tmp/`. Tree: fe542dd plus the uncommitted role and test. The client containers received addresses 192.0.2.4 (listed) and 198.51.100.4 (unlisted). The listed client downloaded `device1/probe.txt` with the `atftp` built by the Make rules; 53 bytes, byte-identical by `cmp` to the fixture, whose SHA-256 is dab531fb7b895fb11378bbc067ed7fbff271eb4c29d83227ea03c0652cbfbb6a. |
+| T2 | 2026-12-12 | Same server; client on a second Docker network outside `TFTPD_CLIENT_NETWORKS` | Pass | Same run as T1 (18 `[PASS]`, 0 `[FAIL]`), including the control. With firewalld running the unlisted client exited non-zero and received no file; with firewalld stopped on the same server it downloaded the file, byte-identical to the published file; after firewalld started again the rules were restored and the same client was refused. The refusal is attributed to firewalld. |
+| T3 | 2026-12-12 | Server container with `TFTPD_PORT` 6969, same two client containers | Pass | Listed client downloaded the same file on port 6969, byte-identical by `cmp`; unlisted client received nothing. The firewalld stop and start control was run on the default port only. Helper outcome: firewalld lists the helper `atftpd` and the service `atftpd` (6969/udp, helper `atftpd`); `nf_conntrack_tftp` is loaded in the Docker host kernel (`/proc/modules`); the firewalld journal has no helper messages. |
 
 ##### Closure Evidence
 

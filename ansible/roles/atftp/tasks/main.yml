@@ -1,0 +1,21 @@
+---
+- name: Validate inputs
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Preflight
+  ansible.builtin.import_tasks: preflight.yml
+
+- name: Install through the Make rules
+  ansible.builtin.import_tasks: install.yml
+
+- name: Create the device directories
+  ansible.builtin.import_tasks: directories.yml
+
+- name: Add the firewalld rules
+  ansible.builtin.import_tasks: firewall.yml
+
+- name: Report the SELinux state
+  ansible.builtin.import_tasks: selinux.yml
+
+- name: Check the installed service
+  ansible.builtin.import_tasks: check.yml

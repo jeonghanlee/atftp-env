@@ -1,0 +1,38 @@
+---
+# Required. The role stops before any change while either is empty or invalid.
+TFTPD_CLIENT_NETWORKS: []
+TFTPD_FIREWALL_ZONE: ""
+
+# Optional site settings. The names match the Make settings in configure/CONFIG_SITE.
+TFTPD_DEVICE_DIRS:
+  - device1
+  - device2
+TFTPD_MULTICAST: 0
+TFTPD_PORT: 69
+TFTPD_DIR: /srv/tftp
+
+# Source of the Make rules and the checkout location on the target host.
+atftp_repo_url: https://github.com/jeonghanlee/atftp-env.git
+atftp_repo_version: master
+atftp_checkout_dir: /opt/src/atftp-env
+
+# Packages from the installation procedure.
+atftp_packages:
+  - git
+  - make
+  - sudo
+  - tree
+  - which
+  - autoconf
+  - automake
+  - gcc
+  - gcc-c++
+  - glibc-devel
+  - libtool
+  - flex
+  - binutils
+  - systemd
+  - bash
+  - /usr/bin/timeout
+  - gawk
+  - diffutils

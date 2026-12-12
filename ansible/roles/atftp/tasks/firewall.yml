@@ -1,0 +1,81 @@
+---
+- name: Define a firewalld helper and service for a non-default port
+  when: TFTPD_PORT | int != 69
+  block:
+    - name: Write the conntrack helper for the configured port
+      ansible.builtin.copy:
+        dest: /etc/firewalld/helpers/atftpd.xml
+        content: |
+          <?xml version="1.0" encoding="utf-8"?>
+          <helper family="ipv4" module="nf_conntrack_tftp">
+            <short>atftpd</short>
+            <description>TFTP connection tracking on the configured port.</description>
+            <port protocol="udp" port="{{ TFTPD_PORT }}"/>
+          </helper>
+        mode: "0644"
+      register: atftp_helper
+
+    - name: Write the firewalld service for the configured port
+      ansible.builtin.copy:
+        dest: /etc/firewalld/services/atftpd.xml
+        content: |
+          <?xml version="1.0" encoding="utf-8"?>
+          <service>
+            <short>atftpd</short>
+            <description>Advanced TFTP server on the configured port.</description>
+            <port protocol="udp" port="{{ TFTPD_PORT }}"/>
+            <helper name="atftpd"/>
+          </service>
+        mode: "0644"
+      register: atftp_service
+
+    - name: Reload firewalld to read the new definitions
+      ansible.builtin.command:
+        cmd: firewall-cmd --reload
+      when: atftp_helper.changed or atftp_service.changed
+      changed_when: true
+
+# The firewalld module needs python3-firewall in the Ansible interpreter, which
+# Rocky 8 does not provide for python3.9, so firewall-cmd is used instead.
+- name: Check for the rich rule of each client network
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - "--zone={{ TFTPD_FIREWALL_ZONE }}"
+      - "--query-rich-rule={{ atftp_rich_rule }}"
+  loop: "{{ TFTPD_CLIENT_NETWORKS }}"
+  loop_control:
+    loop_var: atftp_network
+    label: "{{ atftp_network }}"
+  vars:
+    atftp_rich_rule: >-
+      rule family="{{ 'ipv6' if ':' in atftp_network else 'ipv4' }}"
+      source address="{{ atftp_network }}"
+      service name="{{ 'tftp' if TFTPD_PORT | int == 69 else 'atftpd' }}"
+      accept
+  register: atftp_rules
+  changed_when: false
+  failed_when: atftp_rules.rc not in [0, 1]
+
+- name: Add the missing rich rules
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - "--zone={{ TFTPD_FIREWALL_ZONE }}"
+      - "--add-rich-rule={{ atftp_rich_rule }}"
+  loop: "{{ atftp_rules.results | selectattr('rc', 'equalto', 1) | map(attribute='atftp_network') | list }}"
+  loop_control:
+    loop_var: atftp_network
+  vars:
+    atftp_rich_rule: >-
+      rule family="{{ 'ipv6' if ':' in atftp_network else 'ipv4' }}"
+      source address="{{ atftp_network }}"
+      service name="{{ 'tftp' if TFTPD_PORT | int == 69 else 'atftpd' }}"
+      accept
+  changed_when: true
+  notify: Reload firewalld
+
+- name: Apply the firewalld changes now
+  ansible.builtin.meta: flush_handlers

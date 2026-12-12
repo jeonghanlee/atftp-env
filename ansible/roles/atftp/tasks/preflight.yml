@@ -1,0 +1,82 @@
+---
+- name: Read the service states
+  ansible.builtin.service_facts:
+
+- name: Read the enablement of the distribution TFTP units
+  ansible.builtin.command:
+    argv: [systemctl, is-enabled, "{{ item }}"]
+  loop:
+    - tftp.socket
+    - tftp.service
+  register: atftp_enabled
+  changed_when: false
+  failed_when: false
+
+- name: Read the activity of the distribution TFTP units
+  ansible.builtin.command:
+    argv: [systemctl, is-active, "{{ item }}"]
+  loop:
+    - tftp.socket
+    - tftp.service
+  register: atftp_active
+  changed_when: false
+  failed_when: false
+
+- name: Refuse a distribution TFTP server that is active or enabled
+  ansible.builtin.assert:
+    that:
+      - atftp_enabled.results[item].stdout != 'enabled'
+      - atftp_active.results[item].stdout not in ['active', 'activating']
+    quiet: true
+    fail_msg: "The distribution unit {{ ['tftp.socket', 'tftp.service'][item] }} is active or enabled; stop and disable it before installing atftpd."
+  loop: [0, 1]
+
+- name: Find the xinetd TFTP definition
+  ansible.builtin.stat:
+    path: /etc/xinetd.d/tftp
+  register: atftp_xinetd
+
+- name: Refuse an xinetd TFTP definition
+  ansible.builtin.assert:
+    that:
+      - not atftp_xinetd.stat.exists
+    quiet: true
+    fail_msg: "/etc/xinetd.d/tftp exists; remove it before installing atftpd."
+
+- name: Read the UDP sockets
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop:
+    - /proc/net/udp
+    - /proc/net/udp6
+  register: atftp_udp
+
+- name: Read the activity of atftpd.socket
+  ansible.builtin.command:
+    argv: [systemctl, is-active, atftpd.socket]
+  register: atftp_own_socket
+  changed_when: false
+  failed_when: false
+
+- name: Require a free listening port or one held for atftpd.socket
+  ansible.builtin.assert:
+    that:
+      - atftp_port_held == false or atftp_own_socket.stdout == 'active'
+    quiet: true
+    fail_msg: "The UDP port {{ TFTPD_PORT }} (TFTPD_PORT) is in use and is not held by atftpd.socket."
+  vars:
+    atftp_hex_port: "{{ '%04X' | format(TFTPD_PORT | int) }}"
+    atftp_port_held: >-
+      {{ atftp_udp.results
+      | map(attribute='content')
+      | map('b64decode')
+      | select('search', '(?m)^\s*\d+: [0-9A-F]+:' ~ atftp_hex_port ~ ' ')
+      | list | length > 0 }}
+
+- name: Require an active firewalld
+  ansible.builtin.assert:
+    that:
+      - "'firewalld.service' in ansible_facts.services"
+      - ansible_facts.services['firewalld.service'].state == 'running'
+    quiet: true
+    fail_msg: "firewalld is not active; start it before installing atftpd."

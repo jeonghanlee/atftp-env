@@ -1,0 +1,9 @@
+---
+- name: Create the device directories under the published root
+  ansible.builtin.file:
+    path: "{{ TFTPD_DIR }}/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ TFTPD_DEVICE_DIRS }}"

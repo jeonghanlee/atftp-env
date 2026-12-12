@@ -1,0 +1,57 @@
+---
+- name: Require a nonempty list of client networks
+  ansible.builtin.assert:
+    that:
+      - TFTPD_CLIENT_NETWORKS is sequence
+      - TFTPD_CLIENT_NETWORKS is not string
+      - TFTPD_CLIENT_NETWORKS | length > 0
+      - TFTPD_CLIENT_NETWORKS | map('string') | select('match', '^[0-9A-Fa-f:.]+(/[0-9]+)?$') | list | length == TFTPD_CLIENT_NETWORKS | length
+    quiet: true
+    fail_msg: "TFTPD_CLIENT_NETWORKS must be a nonempty list of addresses or networks such as 192.0.2.0/24."
+
+- name: Require a firewall zone
+  ansible.builtin.assert:
+    that:
+      - TFTPD_FIREWALL_ZONE is string
+      - TFTPD_FIREWALL_ZONE | length > 0
+      - TFTPD_FIREWALL_ZONE is match('^[A-Za-z0-9_-]+$')
+    quiet: true
+    fail_msg: "TFTPD_FIREWALL_ZONE must name a firewalld zone."
+
+- name: Require a numeric listening port
+  ansible.builtin.assert:
+    that:
+      - TFTPD_PORT | string is match('^[0-9]+$')
+      - TFTPD_PORT | int >= 1
+      - TFTPD_PORT | int <= 65535
+    quiet: true
+    fail_msg: "TFTPD_PORT must be a number from 1 to 65535."
+
+- name: Require a multicast switch of 0 or 1
+  ansible.builtin.assert:
+    that:
+      - TFTPD_MULTICAST | string in ['0', '1']
+    quiet: true
+    fail_msg: "TFTPD_MULTICAST must be 0 or 1."
+
+- name: Require absolute paths without whitespace
+  ansible.builtin.assert:
+    that:
+      - item.value is string
+      - item.value is match('^/\S*$')
+    quiet: true
+    fail_msg: "{{ item.name }} must be an absolute path without whitespace."
+  loop:
+    - { name: TFTPD_DIR, value: "{{ TFTPD_DIR }}" }
+    - { name: atftp_checkout_dir, value: "{{ atftp_checkout_dir }}" }
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Require plain device directory names
+  ansible.builtin.assert:
+    that:
+      - TFTPD_DEVICE_DIRS is sequence
+      - TFTPD_DEVICE_DIRS is not string
+      - TFTPD_DEVICE_DIRS | map('string') | select('match', '^[A-Za-z0-9_][A-Za-z0-9_-]*$') | list | length == TFTPD_DEVICE_DIRS | length
+    quiet: true
+    fail_msg: "TFTPD_DEVICE_DIRS must be a list of names made of letters, digits, underscore, and hyphen, without a leading dot."

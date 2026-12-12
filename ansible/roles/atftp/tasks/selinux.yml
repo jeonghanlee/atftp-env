@@ -1,0 +1,10 @@
+---
+- name: Read the SELinux context of the published root
+  ansible.builtin.command:
+    cmd: ls -Zd {{ TFTPD_DIR }}
+  register: atftp_context
+  changed_when: false
+
+- name: Report the SELinux mode and the published root context
+  ansible.builtin.debug:
+    msg: "SELinux mode {{ ansible_facts.selinux.status | default('unknown') }}{{ ' ' ~ ansible_facts.selinux.mode if ansible_facts.selinux.mode is defined else '' }}; {{ atftp_context.stdout }}"
