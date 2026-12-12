@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M7; continue the accepted plan at step 3 (role task order, preflight, firewalld rules); steps 1 and 2 are applied in `configure/CONFIG_SITE` and `docs/SERVICE.md`. M4 and M5 remain separate design and measurement-plan work.
+Next session entry point: `docs/milestone-dae25fe.md`, M4 or M5 (both Ready); review the plan of the one the owner selects before implementation. M6 waits for G1 and M8 waits for G2.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -24,7 +24,7 @@ This document separates implemented behavior, observed verification, and propose
 | M5 | Concurrent boot capacity plan | Milestone | Not started | Yes | none | Approved measurement criteria and repeatable real-client load procedure. [Detail](#m5---concurrent-boot-capacity-plan). |
 | G1 | Representative device information and access | External gate | Open | No | none | Device owners provide boot information and access to representative BLM and PSC devices. [Detail](#g1---representative-device-information-and-access). |
 | M6 | U-Boot device acceptance | Milestone | Blocked | No | G1 | Actual downloads, boot, and recovery meet device-specific criteria. [Detail](#m6---u-boot-device-acceptance). |
-| M7 | Service installation and configuration design | Milestone | In progress | No | D3, D4, D5, D6, D7, D8 | Reviewed design and verified Make installation path for a safe, predictable, reliable, easily configured service; role implementation and host acceptance follow in M8. [Detail](#m7---service-installation-and-configuration-design). |
+| M7 | Service installation and configuration design | Milestone | Complete | No | D3, D4, D5, D6, D7, D8 | Reviewed design and verified Make installation path for a safe, predictable, reliable, easily configured service; role implementation and host acceptance follow in M8. [Detail](#m7---service-installation-and-configuration-design). |
 | G2 | Verification hosts and real client | External gate | Open | No | none | Rocky 8.10 and 10.2 test hosts with firewalld and a real TFTP client are provided. [Detail](#g2---verification-hosts-and-real-client). |
 | M8 | Ansible role implementation and host acceptance | Milestone | Blocked | No | M7, G2, D4, D5, D7, D8 | Role installs and configures supported hosts; a real client download succeeds through the firewalld rule. [Detail](#m8---ansible-role-implementation-and-host-acceptance). |
 
@@ -418,7 +418,7 @@ None.
 Origin: dae25fe / M7
 Identity History: none
 GitHub Issue: none
-Status: In progress
+Status: Complete
 
 ##### Summary
 
@@ -486,13 +486,13 @@ The steps below are the accepted plan.
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| T1 | Not run | Design record | Pending | Design is not reviewed. |
+| T1 | 2026-12-11 | Design record against the repository at 5236ecc | Pass | Walked the 18 considerations of Scope. Each names a setting and an observable check. Settings that exist in `configure/CONFIG_SITE`: `MAXTHREAD`, `RETRY_TIMEOUT`, `TFTPD_TIMEOUT`, `TFTPD_PORT`, `TFTPD_MULTICAST`, `TFTPD_DIR`, `USERID`, `GROUPID`, `INSTALL_PATH`, `TFTPD_OPTIONS`, and the `CONFIG_SITE.local` include; the unit template carries `User`, `Group`, `NoNewPrivileges`, `PrivateTmp`, `ProtectHome`, `ProtectSystem=strict`, and `ReadOnlyPaths`. Checks that exist and ran: `service.check` (identity, download-only policy, read-only mounts, options ending with `TFTPD_DIR`), `tests/service.bash`, `tests/installation.bash`, `tests/network.bash` (idle exit, upload refusal), M7 T2 and T3, and the M3 tests for publication. `TFTPD_CLIENT_NETWORKS`, `TFTPD_FIREWALL_ZONE`, and `TFTPD_DEVICE_DIRS` are named in D8 and have no code yet; their checks are M8 T1 to T5, which need hosts (G2) and have not run, and the non-default-port firewall mechanism is design intent that M8 T3 verifies. Capacity is left to M5. |
 | T2 | 2026-12-09 | Rocky 8.10 and 10.2 privileged containers, real systemd, built from `.github/ci/Dockerfile` | Pass | Tree: ea1c78c plus the uncommitted `configure/CONFIG_SITE` and `docs/SERVICE.md` change. Per version: image build with `make install` and `make service.check` exit 0; `tests/service.bash` 34 `[PASS]`, 0 `[FAIL]`, final PASS line; `tests/installation.bash` 100 `[PASS]`, 0 `[FAIL]`, final PASS line; installed `/opt/atftp/atftpd.conf` reads `OPTIONS="--tftpd-timeout 300 --retry-timeout 5 --no-multicast --maxthread 100 --verbose=100 /srv/tftp"` after build and after both suites. Logs stay local under `work/tmp/`. |
 | T3 | 2026-12-09 | Rocky 8.10 and 10.2 privileged containers, real systemd | Pass | Tree: ea1c78c plus the uncommitted `configure/CONFIG_SITE` and `docs/SERVICE.md` change. (a) Accepted on both versions: `make service.check` with the `--no-multicast` options line printed `PASS: installed service configuration`, at image build (`SYSTEMD_RELOAD=0`) and live. (c) Accepted on both versions: after a drop-in with `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`, `CapabilityBoundingSet=`, `LockPersonality=yes`, and `SystemCallArchitectures=native` and `systemctl daemon-reload`, `systemctl show` reported the drop-in path and `CapabilityBoundingSet=` empty, `LockPersonality=yes`, `SystemCallArchitectures=native`; `RestrictAddressFamilies` printed `AF_INET AF_INET6 AF_UNIX` on 10.2 and `[unprintable]` on 8.10, whose value was not read; live `make service.check` exited 0 and printed both PASS lines. The service was not started and no download ran under the drop-in. |
 
 ##### Closure Evidence
 
-None.
+Completed 2026-12-11. The setting names, defaults, and role design were accepted on 2026-12-11 (D3 to D8). Deliverables: the multicast default and `TFTPD_MULTICAST` in `configure/CONFIG_SITE`, the row in `docs/SERVICE.md`, and the design in this record. The implementation landed in commit 8a229a0. Observed 2026-12-12T01:36:38Z after `git fetch`: `origin/master` is 5236ecc, which contains 8a229a0, and `configure/CONFIG_SITE` and `docs/SERVICE.md` show no difference between 8a229a0 and `origin/master` (`git branch -r --contains 8a229a0`, `git diff --stat 8a229a0 origin/master -- <paths>`). T1 to T3 passed; T1 compares the design with the repository at 5236ecc. Role implementation and host acceptance belong to M8, which waits for G2. This record is committed after 5236ecc.
 
 #### G2 - Verification hosts and real client
 
