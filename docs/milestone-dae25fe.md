@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M10 (plan accepted and authorized; run T1 to T5 on the virtual machines before they expire) and M11 (draft plan; the owner decides the first build architecture before acceptance). M9, M8, and G2 are Complete. M4 and M5 stay Ready; M6 waits for G1.
+Next session entry point: `docs/milestone-dae25fe.md`, M11 (draft plan; the owner decides the first build architecture, then plan acceptance and authorization). M9, M8, M10, and G2 are Complete. M4 and M5 stay Ready; M6 waits for G1.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -28,8 +28,8 @@ This document separates implemented behavior, observed verification, and propose
 | G2 | Verification hosts and real client | External gate | Complete | No | none | A Rocky 8.10 test host with firewalld and SELinux active, and a real TFTP client, are provided for host acceptance. [Detail](#g2---verification-hosts-and-real-client). |
 | M9 | Ansible role implementation and container verification | Milestone | Complete | No | M7, D4, D5, D7, D8, D11, D12 | Role installs and configures a Rocky 8.10 container; input validation, preflight, and a second run behave as designed. [Detail](#m9---ansible-role-implementation-and-container-verification). |
 | M8 | Ansible role network acceptance on containers | Milestone | Complete | No | M9, D4, D5, D7, D8, D12, D13 | A client container on a listed network downloads a published file through the firewalld rule; an unlisted network is refused. [Detail](#m8---ansible-role-network-acceptance-on-containers). |
-| M10 | Ansible role host acceptance on Rocky 8.10 virtual machines | Milestone | In progress | No | M9, M8, G2, D12, D14, D16 | With SELinux enforcing and firewalld active, a listed source downloads a published file, an unlisted source is refused, and the service works after a reboot. [Detail](#m10---ansible-role-host-acceptance-on-rocky-810-virtual-machines). |
-| M11 | U-Boot client emulation under QEMU | Milestone | Not started | No | M10, D15 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
+| M10 | Ansible role host acceptance on Rocky 8.10 virtual machines | Milestone | Complete | No | M9, M8, G2, D12, D14, D16 | With SELinux enforcing and firewalld active, a listed source downloads a published file, an unlisted source is refused, and the service works after a reboot. [Detail](#m10---ansible-role-host-acceptance-on-rocky-810-virtual-machines). |
+| M11 | U-Boot client emulation under QEMU | Milestone | Not started | Yes | M10, D15 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
 
 ### Decisions
 
@@ -650,7 +650,7 @@ Completed 2026-12-12. Deliverable: the test `tests/role-network.bash`, landed in
 Origin: dae25fe / M10
 Identity History: none
 GitHub Issue: none
-Status: In progress
+Status: Complete
 
 ##### Summary
 
@@ -710,7 +710,7 @@ Superseded Plan Artifacts: none
 
 ##### Closure Evidence
 
-None.
+Completed 2026-12-13. Deliverable: the test `tests/host.bash`, landed in commit 0f344be with this record. Observed 2026-12-13T10:07:39Z after `git fetch`: `origin/master` is 0f344be, and `tests/` and `ansible/` show no difference between 0f344be and `origin/master` (`git branch -r --contains 0f344be`, `git diff --stat 0f344be origin/master -- ansible tests`). T1 to T5 passed in one run of 47 `[PASS]`, 0 `[FAIL]`, on the tree recorded in each row; the earlier runs of the test (44 and 45 `[PASS]`) are not evidence, for the reasons in the T4 row. Observed in the run and not changed here: after a port change the rich rule for the service `tftp` remains beside the rule for `atftpd`; and the run does not show whether `nf_conntrack_tftp` was loaded for port 6969 or earlier. Not established here: concurrent-device capacity (M5) and U-Boot client behavior (M11). The virtual machines stay in use for M11, so the finished notice to their provider is sent when M11 ends.
 
 #### M11 - U-Boot client emulation under QEMU
 
