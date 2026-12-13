@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M9 (In progress, T1 to T5 passed); commit the role and its tests, record landing evidence, then close M9. M8 (plan accepted and authorized 2026-12-12) is in progress and closes after M9. M4 and M5 stay Ready; M6 waits for G1.
+Next session entry point: `docs/milestone-dae25fe.md`, M4 or M5 (both Ready); review the plan of the one the owner selects before implementation. M9 and M8 are Complete (role and container network tests landed in 4dcb951). M6 waits for G1; host acceptance of the role waits for G2.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -26,8 +26,8 @@ This document separates implemented behavior, observed verification, and propose
 | M6 | U-Boot device acceptance | Milestone | Blocked | No | G1 | Actual downloads, boot, and recovery meet device-specific criteria. [Detail](#m6---u-boot-device-acceptance). |
 | M7 | Service installation and configuration design | Milestone | Complete | No | D3, D4, D5, D6, D7, D8 | Reviewed design and verified Make installation path for a safe, predictable, reliable, easily configured service; role implementation follows in M9 and network acceptance in M8. [Detail](#m7---service-installation-and-configuration-design). |
 | G2 | Verification hosts and real client | External gate | Open | No | none | A Rocky 8.10 test host with firewalld and SELinux active, and a real TFTP client, are provided for host acceptance. [Detail](#g2---verification-hosts-and-real-client). |
-| M9 | Ansible role implementation and container verification | Milestone | In progress | No | M7, D4, D5, D7, D8, D11, D12 | Role installs and configures a Rocky 8.10 container; input validation, preflight, and a second run behave as designed. [Detail](#m9---ansible-role-implementation-and-container-verification). |
-| M8 | Ansible role network acceptance on containers | Milestone | In progress | No | M9, D4, D5, D7, D8, D12, D13 | A client container on a listed network downloads a published file through the firewalld rule; an unlisted network is refused. [Detail](#m8---ansible-role-network-acceptance-on-containers). |
+| M9 | Ansible role implementation and container verification | Milestone | Complete | No | M7, D4, D5, D7, D8, D11, D12 | Role installs and configures a Rocky 8.10 container; input validation, preflight, and a second run behave as designed. [Detail](#m9---ansible-role-implementation-and-container-verification). |
+| M8 | Ansible role network acceptance on containers | Milestone | Complete | No | M9, D4, D5, D7, D8, D12, D13 | A client container on a listed network downloads a published file through the firewalld rule; an unlisted network is refused. [Detail](#m8---ansible-role-network-acceptance-on-containers). |
 
 ### Decisions
 
@@ -503,7 +503,7 @@ Completed 2026-12-11. The setting names, defaults, and role design were accepted
 Origin: dae25fe / M9
 Identity History: none
 GitHub Issue: none
-Status: In progress
+Status: Complete
 
 ##### Summary
 
@@ -566,7 +566,7 @@ The steps below are the accepted plan.
 
 ##### Closure Evidence
 
-None.
+Completed 2026-12-12. Deliverables: the role at `ansible/roles/atftp/`, the container definition `tests/role/`, and the test `tests/role.bash`, landed in commit 4dcb951, which changes no file outside `ansible/`, `tests/`, and this record. Observed 2026-12-12T23:41:35Z after `git fetch`: `origin/master` is 4dcb951, and `ansible/` and `tests/` show no difference between 4dcb951 and `origin/master` (`git branch -r --contains 4dcb951`, `git diff --stat 4dcb951 origin/master -- ansible tests`). T1 to T5 passed on the tree recorded in each row, whose role and test files are the ones in 4dcb951. The role fetches `master` on the target, so each later run uses the pushed Make rules. The checks that need a client are in M8; SELinux and Rocky kernel behavior stay with G2.
 
 #### G2 - Verification hosts and real client
 
@@ -587,7 +587,7 @@ Closure evidence: None.
 Origin: dae25fe / M8
 Identity History: none
 GitHub Issue: none
-Status: In progress
+Status: Complete
 
 ##### Summary
 
@@ -638,7 +638,7 @@ Superseded Plan Artifacts: none
 
 ##### Closure Evidence
 
-None.
+Completed 2026-12-12. Deliverable: the test `tests/role-network.bash`, landed in commit 4dcb951 with the role it exercises. Observed 2026-12-12T23:41:35Z after `git fetch`: `origin/master` is 4dcb951, and `ansible/` and `tests/` show no difference between 4dcb951 and `origin/master` (`git diff --stat 4dcb951 origin/master -- ansible tests`). T1 to T3 passed in one run of 18 `[PASS]`, 0 `[FAIL]`, on the tree recorded in each row. Not established here: SELinux behavior and Rocky kernel behavior, which stay with G2, and concurrent-device capacity (M5).
 
 ## Backlog
 
