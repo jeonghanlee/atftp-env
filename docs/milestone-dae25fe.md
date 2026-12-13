@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M4 or M5 (both Ready); review the plan of the one the owner selects before implementation. M9 and M8 are Complete (role and container network tests landed in 4dcb951). M6 waits for G1; host acceptance of the role waits for G2.
+Next session entry point: `docs/milestone-dae25fe.md`, M10 (plan accepted and authorized; run T1 to T5 on the virtual machines before they expire) and M11 (draft plan; the owner decides the first build architecture before acceptance). M9, M8, and G2 are Complete. M4 and M5 stay Ready; M6 waits for G1.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -25,9 +25,11 @@ This document separates implemented behavior, observed verification, and propose
 | G1 | Representative device information and access | External gate | Open | No | none | Device owners provide boot information and access to representative BLM and PSC devices. [Detail](#g1---representative-device-information-and-access). |
 | M6 | U-Boot device acceptance | Milestone | Blocked | No | G1 | Actual downloads, boot, and recovery meet device-specific criteria. [Detail](#m6---u-boot-device-acceptance). |
 | M7 | Service installation and configuration design | Milestone | Complete | No | D3, D4, D5, D6, D7, D8 | Reviewed design and verified Make installation path for a safe, predictable, reliable, easily configured service; role implementation follows in M9 and network acceptance in M8. [Detail](#m7---service-installation-and-configuration-design). |
-| G2 | Verification hosts and real client | External gate | Open | No | none | A Rocky 8.10 test host with firewalld and SELinux active, and a real TFTP client, are provided for host acceptance. [Detail](#g2---verification-hosts-and-real-client). |
+| G2 | Verification hosts and real client | External gate | Complete | No | none | A Rocky 8.10 test host with firewalld and SELinux active, and a real TFTP client, are provided for host acceptance. [Detail](#g2---verification-hosts-and-real-client). |
 | M9 | Ansible role implementation and container verification | Milestone | Complete | No | M7, D4, D5, D7, D8, D11, D12 | Role installs and configures a Rocky 8.10 container; input validation, preflight, and a second run behave as designed. [Detail](#m9---ansible-role-implementation-and-container-verification). |
 | M8 | Ansible role network acceptance on containers | Milestone | Complete | No | M9, D4, D5, D7, D8, D12, D13 | A client container on a listed network downloads a published file through the firewalld rule; an unlisted network is refused. [Detail](#m8---ansible-role-network-acceptance-on-containers). |
+| M10 | Ansible role host acceptance on Rocky 8.10 virtual machines | Milestone | In progress | No | M9, M8, G2, D12, D14, D16 | With SELinux enforcing and firewalld active, a listed source downloads a published file, an unlisted source is refused, and the service works after a reboot. [Detail](#m10---ansible-role-host-acceptance-on-rocky-810-virtual-machines). |
+| M11 | U-Boot client emulation under QEMU | Milestone | Not started | No | M10, D15 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
 
 ### Decisions
 
@@ -46,6 +48,9 @@ This document separates implemented behavior, observed verification, and propose
 | D11 | The Ansible role is tracked in this repository at `ansible/roles/atftp/`. | 2026-12-12 |
 | D12 | Role verification covers Rocky 8.10 only; Rocky 10.2 is left out. | 2026-12-12 |
 | D13 | Role network behavior is verified with a Rocky 8.10 server container and client containers on separate Docker networks; SELinux and Rocky kernel behavior are left to host acceptance under G2. | 2026-12-12 |
+| D14 | Host acceptance runs on Rocky 8.10 virtual machines from the provisioning host. The base image has no firewalld, so firewalld is installed and enabled on the server virtual machine before the role runs; the role keeps requiring a running firewalld. | 2026-12-12 |
+| D15 | The representative device client is emulated first by a generic U-Boot build under QEMU; it is rebuilt for the board and U-Boot version of the representative devices when the owner provides them. | 2026-12-12 |
+| D16 | The owner decided that G2 is met by two Rocky 8.10 virtual machines on one network with SELinux Enforcing and firewalld running on the server, with the client virtual machine and this host as separate source addresses. A real client reaching the server across the firewalld zone is verified in M10, not by the gate. | 2026-12-13 |
 
 ### Milestone Details
 
@@ -572,15 +577,15 @@ Completed 2026-12-12. Deliverables: the role at `ansible/roles/atftp/`, the cont
 
 Origin: dae25fe / G2
 Identity History: none
-Status: Open
+Status: Complete
 
 Condition: Provide a Rocky Linux 8.10 test host (a VM or a physical host) with firewalld and SELinux active, and a real TFTP client on a separate network path.
 
 Responsible party: Owner (test host provisioning).
-Affected work: none until a host acceptance milestone is created; M8 no longer depends on this gate (D13).
+Affected work: M10; M8 no longer depends on this gate (D13).
 Completion criterion: The host is reachable for installation with firewalld active, and the client reaches it across the firewalld zone.
-Observed result: Not provided.
-Closure evidence: None.
+Observed result: Two Rocky 8.10 virtual machines on one network were provided on 2026-12-12 (see M10); no real client has downloaded from them yet.
+Closure evidence: Completed 2026-12-13 by owner decision D16. Observed 2026-12-13T08:36:07Z by ssh to both virtual machines: both report Rocky Linux release 8.10, kernel 4.18.0-553.el8_10.x86_64, and `getenforce` Enforcing; `firewall-cmd --state` prints `running` on the server virtual machine, where firewalld was installed because the base image has none (D14). Not established by this gate: a real client reaching the server across the firewalld zone, which M10 T2 verifies.
 
 #### M8 - Ansible role network acceptance on containers
 
@@ -639,6 +644,137 @@ Superseded Plan Artifacts: none
 ##### Closure Evidence
 
 Completed 2026-12-12. Deliverable: the test `tests/role-network.bash`, landed in commit 4dcb951 with the role it exercises. Observed 2026-12-12T23:41:35Z after `git fetch`: `origin/master` is 4dcb951, and `ansible/` and `tests/` show no difference between 4dcb951 and `origin/master` (`git diff --stat 4dcb951 origin/master -- ansible tests`). T1 to T3 passed in one run of 18 `[PASS]`, 0 `[FAIL]`, on the tree recorded in each row. Not established here: SELinux behavior and Rocky kernel behavior, which stay with G2, and concurrent-device capacity (M5).
+
+#### M10 - Ansible role host acceptance on Rocky 8.10 virtual machines
+
+Origin: dae25fe / M10
+Identity History: none
+GitHub Issue: none
+Status: In progress
+
+##### Summary
+
+Install the role on a Rocky 8.10 virtual machine with SELinux enforcing and firewalld active, and verify with real clients from two separate sources that the service sends a published file to a listed source, refuses an unlisted source, and keeps working after a reboot.
+
+##### Scope
+
+One server virtual machine and one client virtual machine on the virtual network of the provisioning host, and this host as a second client source. The client virtual machine is the listed source (its address as a single-address network) and this host is the unlisted source. The role runs from this host over SSH. The default port and a non-default `TFTPD_PORT` are both exercised, with the firewalld stop and start control of M8 T2 on the default port. The role's SELinux report is compared with `getenforce` and `ls -Zd`, the audit log is read for denials, and the server is rebooted once.
+
+The base image has no firewalld, nftables, or iptables, so firewalld is installed and enabled on the server virtual machine before the role runs (D14).
+
+Out of scope: making the role install firewalld, boot enablement beyond what `make install` performs (D5), Rocky 10.2 (D12), a physical or production host, U-Boot client behavior (M11), device-specific acceptance (M6), capacity measurement (M5).
+
+##### Completion Criteria
+
+- The role installs on the server virtual machine and `make service.check` prints `PASS: installed service configuration`; the role's reported SELinux mode and context of `TFTPD_DIR` equal `getenforce` and `ls -Zd` on the host.
+- The listed client downloads a published file and the file is byte-identical; the unlisted source does not receive it; with firewalld stopped the unlisted source receives it; after firewalld starts it is refused again.
+- With a non-default `TFTPD_PORT`, the same two results hold, and whether `nf_conntrack_tftp` loads in the Rocky kernel is recorded.
+- With SELinux enforcing, the audit log shows no denial naming `atftpd` during the downloads; any denial is recorded as a finding.
+- After a reboot, `atftpd.socket` is active, the firewalld rules persist, and the listed client downloads the file again.
+
+##### Dependencies And Decisions
+
+M9, M8, G2, D12, D14, D16. G2 is Complete (D16). Observed 2026-12-12 on the provided virtual machines: both run Rocky Linux 8.10 with kernel 4.18.0-553.el8_10 and SELinux Enforcing, on one network with one subnet; the base image has no firewalld, nftables, or iptables; firewalld was installed and enabled on the server virtual machine. Observed 2026-12-13: the base image has only the platform Python, and the Ansible release on this host needs Python 3.9 on the target, so `python3.9` was installed on the server virtual machine (the container image of M9 installs it the same way).
+
+##### Implementation Plan
+
+Plan Status: accepted
+Plan Acceptance: 2026-12-13, owner acceptance of this plan in session
+Implementation Authorization: 2026-12-13, owner authorization of this plan in session
+Superseded Plan Artifacts: none
+
+1. Prepare the environment: firewalld on the server virtual machine (done 2026-12-12). Closes with `firewall-cmd --state` printing `running` on the server.
+2. Add `tests/host.bash`, which takes the server address, the client virtual machine address, the SSH user, and this host's source address as arguments, runs the role over SSH, copies `/opt/atftp` from the server and `tests/client.bash` to the client virtual machine and to this host once the role has installed them, publishes the fixture, runs the downloads from each source, and reads the results. Addresses stay arguments and are never committed. Closes with a successful role run, a client run printing its usage on each source, and a recorded result for each check. Observed 2026-12-12: a client built on Rocky 8.10 runs on this host and prints its usage.
+3. Run T1 to T5 through it, including the reboot of T5.
+4. Record the observed results and the base-image facts.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run the role on the server, then `make service.check`; read directory owner and mode, socket state, firewalld rules, and the role's SELinux report against `getenforce` and `ls -Zd`. | Rocky 8.10 virtual machine, SELinux Enforcing, firewalld running | Check prints PASS; device directories `root:root 0755`; socket enabled and not started; one rule per client network; reported SELinux values equal the host's. |
+| T2 | Network integration | Publish a file, start `atftpd.socket`, download from the listed client virtual machine and from the unlisted source; then stop firewalld, download from the unlisted source, start firewalld, confirm the rules, and download again. | Same server; client virtual machine and this host | Listed download byte-identical (`cmp`); unlisted refused with firewalld running, received with firewalld stopped, refused again after it starts. |
+| T3 | Network integration | Set `TFTPD_PORT` to 6969, apply the role, and repeat the listed download and the unlisted refusal; read `lsmod` for `nf_conntrack_tftp`. | Same server and sources | Listed download on 6969 byte-identical; unlisted refused; the helper outcome is recorded. |
+| T4 | Integration | Read the audit log for denials naming `atftpd` over the period of T2 and T3. | Same server, SELinux Enforcing | No denial naming `atftpd`; any denial is recorded with its message. |
+| T5 | Integration | Reboot the server, then read the socket and firewalld rules and download from the listed client. | Same server | `atftpd.socket` active; rules unchanged; download byte-identical. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-13T09:46:15Z | Rocky 8.10 virtual machine, kernel 4.18.0-553.el8_10, SELinux Enforcing, firewalld running, interface in the public zone | Pass | Tree: e08ec2e plus the uncommitted `tests/host.bash` (third run of `tests/host.bash`, 47 `[PASS]`, 0 `[FAIL]`). Role run exit 0; `make service.check` printed `PASS: installed service configuration`; device directories `root:root 755`; socket enabled and inactive; one rich rule for the client address with service `tftp`; the role report `SELinux mode enabled enforcing` and the context `unconfined_u:object_r:var_t:s0 /srv/tftp` equal `getenforce` and `ls -Zd`. |
+| T2 | 2026-12-13T09:46:15Z | Server and two sources: the client virtual machine (listed) and this host (unlisted) | Pass | Same run. The server sees this host at the `--source` address, which differs from the listed client address. Listed download byte-identical (53 bytes, `cmp`); this host refused; with firewalld stopped this host received the file; after firewalld started the rules were present and this host was refused again. |
+| T3 | 2026-12-13T09:46:15Z | Same server and sources, `TFTPD_PORT` 6969 | Pass | Same run. Role run exit 0; listed download on 6969 byte-identical; this host refused. `nf_conntrack_tftp` was loaded (count 1) before the 6969 downloads and after them; the count was first read after the default-port downloads, so the run does not show which port loaded it. The log holds no firewalld helper message. After the port change the rich rule for service `tftp` stayed beside the rule for service `atftpd`. |
+| T4 | 2026-12-13T09:46:15Z | Same server, SELinux Enforcing, auditd active | Pass | Same run. `ausearch -m avc,user_avc` from before the downloads printed `<no matches>`. The first run of the test (44 `[PASS]`) read no audit log: `ausearch` rejected its time format and the check passed on the error text; the test was corrected and the check now requires `no matches` or an AVC record. The second run (45 `[PASS]`) did not use its `--source` argument; the test now checks it. |
+| T5 | 2026-12-13T09:46:15Z | Same server, rebooted once | Pass | Same run. After the reboot `atftpd.socket` and firewalld were active, the rich rules were identical to those before, the listed download on 6969 was byte-identical, and this host was refused. |
+
+##### Closure Evidence
+
+None.
+
+#### M11 - U-Boot client emulation under QEMU
+
+Origin: dae25fe / M11
+Identity History: none
+GitHub Issue: none
+Status: Not started
+
+##### Summary
+
+Run a generic U-Boot build under QEMU as the TFTP client of the service on the Rocky 8.10 server virtual machine, to observe the TFTP behavior of U-Boot itself against `atftpd` before representative devices are available.
+
+##### Scope
+
+A U-Boot build for a QEMU machine with no board-specific changes, started with QEMU user-mode networking so that the server sees this host as the source. The U-Boot `tftpboot` command downloads published files from the server; the loaded bytes are compared with the published file by size and hash. The download is repeated with this host removed from and added back to `TFTPD_CLIENT_NETWORKS`, and with the default and a raised U-Boot block size, recording the elapsed time.
+
+Out of scope: the board and U-Boot version of the representative devices, which replace the generic build when the owner provides them (D15); FIT signature verification, boot, and previous-image recovery (M6); a statement of device acceptance (the scope of M6 excludes client-only results); capacity measurement (M5); the server-side role (M9, M10).
+
+##### Completion Criteria
+
+- A U-Boot built from source boots under QEMU with a working network; the U-Boot version, the configuration, and the QEMU version are recorded.
+- `tftpboot` of a published file from the server completes and the loaded bytes equal the published file.
+- With this host not in `TFTPD_CLIENT_NETWORKS` the download fails and U-Boot reports a timeout; with it listed the download succeeds.
+- The elapsed time of a larger file is recorded with the default and a raised block size; no pass threshold applies until the criteria of M6 are agreed.
+
+##### Dependencies And Decisions
+
+M10, D15. Work ordering: the test targets the server virtual machine installed in M10. Open owner decision: the architecture of the first build. Observed 2026-12-12: this host has the QEMU system emulator for x86_64 and a native compiler, and has no QEMU system emulator for aarch64, no cross compiler, and no U-Boot source. A first build for an x86 QEMU machine needs only the tools present, plus whatever the U-Boot build reports missing; an ARM target needs the emulator and a cross compiler installed first.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+The steps below are proposals; listing them does not authorize implementation.
+
+1. Fetch the public U-Boot source, select the QEMU configuration for the chosen architecture, enable the network and hash commands, and build. Closes with the U-Boot version printed on the QEMU console.
+2. Add `tests/uboot.bash`, which starts QEMU with the built image, feeds console commands through the serial port, and reads the output. The server address and image path are arguments. Closes with a recorded console transcript of a ping to the server.
+3. Run T1 to T4 through it against the server of M10.
+4. Record the observed results, and record the generic build as a pre-device check that does not replace M6.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Start the built U-Boot under QEMU with user-mode networking, read the version, and ping the server. | QEMU on this host, server virtual machine from M10 | The version prints and the ping is answered. |
+| T2 | Network integration | With this host listed, run `tftpboot` for a published file and compare the loaded size and hash with the published file. | Same, role run with this host in `TFTPD_CLIENT_NETWORKS` | The download completes; size and hash equal the published file. |
+| T3 | Network integration | Run the role without this host in `TFTPD_CLIENT_NETWORKS`, run `tftpboot` again, then list this host again and run it a third time. | Same server and QEMU client | The second run fails with a timeout and loads nothing; the first and third runs succeed. |
+| T4 | Network integration | Publish a larger file and download it with the default block size and with a raised `tftpblocksize`; record the elapsed time of each. | Same | Both downloads complete with equal size and hash; the times are recorded. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | Not run | QEMU client and server virtual machine | Pending | Plan is a draft. |
+| T2 | Not run | QEMU client and server virtual machine | Pending | Plan is a draft. |
+| T3 | Not run | QEMU client and server virtual machine | Pending | Plan is a draft. |
+| T4 | Not run | QEMU client and server virtual machine | Pending | Plan is a draft. |
+
+##### Closure Evidence
+
+None.
 
 ## Backlog
 
