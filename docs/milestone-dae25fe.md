@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M11 (draft plan; the owner decides the first build architecture, then plan acceptance and authorization). M9, M8, M10, and G2 are Complete. M4 and M5 stay Ready; M6 waits for G1.
+Next session entry point: `docs/milestone-dae25fe.md`, M11 (T1 to T4 observed Pass; the test and the build recipe are not yet committed). M9, M8, M10, and G2 are Complete. M4 and M5 stay Ready; M6 waits for G1.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -29,7 +29,7 @@ This document separates implemented behavior, observed verification, and propose
 | M9 | Ansible role implementation and container verification | Milestone | Complete | No | M7, D4, D5, D7, D8, D11, D12 | Role installs and configures a Rocky 8.10 container; input validation, preflight, and a second run behave as designed. [Detail](#m9---ansible-role-implementation-and-container-verification). |
 | M8 | Ansible role network acceptance on containers | Milestone | Complete | No | M9, D4, D5, D7, D8, D12, D13 | A client container on a listed network downloads a published file through the firewalld rule; an unlisted network is refused. [Detail](#m8---ansible-role-network-acceptance-on-containers). |
 | M10 | Ansible role host acceptance on Rocky 8.10 virtual machines | Milestone | Complete | No | M9, M8, G2, D12, D14, D16 | With SELinux enforcing and firewalld active, a listed source downloads a published file, an unlisted source is refused, and the service works after a reboot. [Detail](#m10---ansible-role-host-acceptance-on-rocky-810-virtual-machines). |
-| M11 | U-Boot client emulation under QEMU | Milestone | Not started | Yes | M10, D15 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
+| M11 | U-Boot client emulation under QEMU | Milestone | In progress | No | M10, D15, D17 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
 
 ### Decisions
 
@@ -51,6 +51,7 @@ This document separates implemented behavior, observed verification, and propose
 | D14 | Host acceptance runs on Rocky 8.10 virtual machines from the provisioning host. The base image has no firewalld, so firewalld is installed and enabled on the server virtual machine before the role runs; the role keeps requiring a running firewalld. | 2026-12-12 |
 | D15 | The representative device client is emulated first by a generic U-Boot build under QEMU; it is rebuilt for the board and U-Boot version of the representative devices when the owner provides them. | 2026-12-12 |
 | D16 | The owner decided that G2 is met by two Rocky 8.10 virtual machines on one network with SELinux Enforcing and firewalld running on the server, with the client virtual machine and this host as separate source addresses. A real client reaching the server across the firewalld zone is verified in M10, not by the gate. | 2026-12-13 |
+| D17 | The first generic U-Boot build is for the x86 QEMU machine; an ARM target is left to the board build of D15. | 2026-12-13 |
 
 ### Milestone Details
 
@@ -717,7 +718,7 @@ Completed 2026-12-13. Deliverable: the test `tests/host.bash`, landed in commit 
 Origin: dae25fe / M11
 Identity History: none
 GitHub Issue: none
-Status: Not started
+Status: In progress
 
 ##### Summary
 
@@ -725,7 +726,7 @@ Run a generic U-Boot build under QEMU as the TFTP client of the service on the R
 
 ##### Scope
 
-A U-Boot build for a QEMU machine with no board-specific changes, started with QEMU user-mode networking so that the server sees this host as the source. The U-Boot `tftpboot` command downloads published files from the server; the loaded bytes are compared with the published file by size and hash. The download is repeated with this host removed from and added back to `TFTPD_CLIENT_NETWORKS`, and with the default and a raised U-Boot block size, recording the elapsed time.
+A U-Boot build for a QEMU machine with no board-specific changes, started with QEMU user-mode networking so that the server sees this host as the source. The U-Boot `tftpboot` command downloads published files from the server; the loaded bytes are compared with the published file by size and hash. The download is repeated with this host omitted from and listed in `TFTPD_CLIENT_NETWORKS`, and with the default, a raised, and a reduced U-Boot block size, recording the transfer rate that U-Boot prints.
 
 Out of scope: the board and U-Boot version of the representative devices, which replace the generic build when the owner provides them (D15); FIT signature verification, boot, and previous-image recovery (M6); a statement of device acceptance (the scope of M6 excludes client-only results); capacity measurement (M5); the server-side role (M9, M10).
 
@@ -734,22 +735,21 @@ Out of scope: the board and U-Boot version of the representative devices, which 
 - A U-Boot built from source boots under QEMU with a working network; the U-Boot version, the configuration, and the QEMU version are recorded.
 - `tftpboot` of a published file from the server completes and the loaded bytes equal the published file.
 - With this host not in `TFTPD_CLIENT_NETWORKS` the download fails and U-Boot reports a timeout; with it listed the download succeeds.
-- The elapsed time of a larger file is recorded with the default and a raised block size; no pass threshold applies until the criteria of M6 are agreed.
+- The transfer rate that U-Boot prints for a larger file is recorded with the default, a raised, and a reduced block size, with any block size cap U-Boot reports; no pass threshold applies until the criteria of M6 are agreed.
 
 ##### Dependencies And Decisions
 
-M10, D15. Work ordering: the test targets the server virtual machine installed in M10. Open owner decision: the architecture of the first build. Observed 2026-12-12: this host has the QEMU system emulator for x86_64 and a native compiler, and has no QEMU system emulator for aarch64, no cross compiler, and no U-Boot source. A first build for an x86 QEMU machine needs only the tools present, plus whatever the U-Boot build reports missing; an ARM target needs the emulator and a cross compiler installed first.
+M10, D15, D17. Work ordering: the test targets the server virtual machine installed in M10. D17 fixes the first build to the x86 QEMU machine. Observed 2026-12-12: this host has the QEMU system emulator for x86_64 and a native compiler, and has no QEMU system emulator for aarch64, no cross compiler, and no U-Boot source. A first build on this host failed for the missing `swig`, `pyelftools`, and 32-bit `libgcc`, and no package is installed on this host, so the build runs in a container (step 1).
 
 ##### Implementation Plan
 
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
+Plan Status: accepted
+Plan Acceptance: 2026-12-13, owner acceptance of this plan in session
+Implementation Authorization: 2026-12-13, owner authorization of this plan in session
+Method Revision: 2026-12-13, owner accepted the changes to T3 and T4 after the first run: T3 runs unlisted first because the role never removes rules; T4 records the rate U-Boot prints, not elapsed time read through the console, and adds a reduced block size.
 Superseded Plan Artifacts: none
 
-The steps below are proposals; listing them does not authorize implementation.
-
-1. Fetch the public U-Boot source, select the QEMU configuration for the chosen architecture, enable the network and hash commands, and build. Closes with the U-Boot version printed on the QEMU console.
+1. Fetch the public U-Boot source, select the QEMU x86 configuration, enable the network and hash commands (`tests/uboot-build/fragment.config`), and build in a container through `tests/uboot-build.bash`, so that no build package is installed on this host. Closes with the U-Boot version printed on the QEMU console.
 2. Add `tests/uboot.bash`, which starts QEMU with the built image, feeds console commands through the serial port, and reads the output. The server address and image path are arguments. Closes with a recorded console transcript of a ping to the server.
 3. Run T1 to T4 through it against the server of M10.
 4. Record the observed results, and record the generic build as a pre-device check that does not replace M6.
@@ -760,17 +760,17 @@ The steps below are proposals; listing them does not authorize implementation.
 | --- | --- | --- | --- | --- |
 | T1 | Integration | Start the built U-Boot under QEMU with user-mode networking, read the version, and ping the server. | QEMU on this host, server virtual machine from M10 | The version prints and the ping is answered. |
 | T2 | Network integration | With this host listed, run `tftpboot` for a published file and compare the loaded size and hash with the published file. | Same, role run with this host in `TFTPD_CLIENT_NETWORKS` | The download completes; size and hash equal the published file. |
-| T3 | Network integration | Run the role without this host in `TFTPD_CLIENT_NETWORKS`, run `tftpboot` again, then list this host again and run it a third time. | Same server and QEMU client | The second run fails with a timeout and loads nothing; the first and third runs succeed. |
-| T4 | Network integration | Publish a larger file and download it with the default block size and with a raised `tftpblocksize`; record the elapsed time of each. | Same | Both downloads complete with equal size and hash; the times are recorded. |
+| T3 | Network integration | Remove the rule of this host with `firewall-cmd`, run the role with only another address listed, and run `tftpboot`; then run the role with this host listed and run `tftpboot` twice. | Same server and QEMU client | The first run fails with a timeout and loads nothing; the second and third runs succeed. |
+| T4 | Network integration | Publish a larger file and download it with the default, a raised (8192), and a reduced (512) `tftpblocksize`; record the rate U-Boot prints and any cap line. | Same | All downloads complete with equal size and hash; the rates and the cap line are recorded. |
 
 ##### Verification Results
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| T1 | Not run | QEMU client and server virtual machine | Pending | Plan is a draft. |
-| T2 | Not run | QEMU client and server virtual machine | Pending | Plan is a draft. |
-| T3 | Not run | QEMU client and server virtual machine | Pending | Plan is a draft. |
-| T4 | Not run | QEMU client and server virtual machine | Pending | Plan is a draft. |
+| T1 | 2026-12-13T10:32:53Z | QEMU client on this host, server virtual machine from M10 | Pass | Tree: c4e2fb5 plus the uncommitted `tests/uboot.bash` (fourth run of `tests/uboot.bash`, 27 `[PASS]`, 0 `[FAIL]`; U-Boot v2026.10 built from `qemu-x86_defconfig` with `CMD_HASH` enabled and `BOOTDELAY` -1, in a Debian 13 container by hand, so the tested image was not produced by `tests/uboot-build.bash`; a later run of the script into a new directory produced a `.config` identical to that of the tested image and a `u-boot.rom` with a different SHA-256, the cause of which was not examined; QEMU 10.0.13 with user-mode networking and an e1000 device). The console printed `U-Boot 2026.10` and the server answered `ping` (`host is alive`). |
+| T2 | 2026-12-13T10:32:53Z | Same, role run with this host in `TFTPD_CLIENT_NETWORKS` | Pass | Same run. `tftpboot` of `device1/probe.txt` printed `Bytes transferred = 53`; the SHA-256 of the loaded bytes, computed by U-Boot, equals that of the published file (`dab531fb…bb6a`). |
+| T3 | 2026-12-13T10:32:53Z | Same server and QEMU client | Pass | Same run, in the order of the revised plan: the role first ran with only another address listed, and `tftpboot` loaded nothing and printed `Retry count exceeded` after about 57 s; then the role ran with this host listed and the download succeeded, and a repeated download succeeded. The original plan order (list, omit, list) could not run through the role, because the role adds rules and never removes the rule of a network dropped from the list (observed in the host acceptance run); the run removes the rule of this host with `firewall-cmd` before it starts. |
+| T4 | 2026-12-13T10:32:53Z | Same, a 3 MiB file | Pass | Same run. All three downloads loaded 3145728 bytes with a SHA-256 equal to the published file. U-Boot printed 2.9 MiB/s with the default block size 1468; with `tftpblocksize` 8192 it printed `Capping tftp block size option to 1468 (was 8192)` and 2.9 MiB/s, because this build has no IP defragmentation; with 512 it printed 2.6 MiB/s. The rates are those U-Boot prints; the elapsed time read through the console was too coarse and is not recorded. Earlier runs of the test (25 `[PASS]`) are not evidence. |
 
 ##### Closure Evidence
 
