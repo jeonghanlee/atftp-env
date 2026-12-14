@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M4 or M5 (both Ready, no accepted plan). M9, M8, M10, M11, and G2 are Complete. M4 and M5 stay Ready; M6 waits for G1.
+Next session entry point: `docs/milestone-dae25fe.md`, M4, M5, or M12 (all Ready, no accepted plan). M9, M8, M10, M11, and G2 are Complete. M4, M5, and M12 stay Ready; M6 waits for G1.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -30,6 +30,7 @@ This document separates implemented behavior, observed verification, and propose
 | M8 | Ansible role network acceptance on containers | Milestone | Complete | No | M9, D4, D5, D7, D8, D12, D13 | A client container on a listed network downloads a published file through the firewalld rule; an unlisted network is refused. [Detail](#m8---ansible-role-network-acceptance-on-containers). |
 | M10 | Ansible role host acceptance on Rocky 8.10 virtual machines | Milestone | Complete | No | M9, M8, G2, D12, D14, D16 | With SELinux enforcing and firewalld active, a listed source downloads a published file, an unlisted source is refused, and the service works after a reboot. [Detail](#m10---ansible-role-host-acceptance-on-rocky-810-virtual-machines). |
 | M11 | U-Boot client emulation under QEMU | Milestone | Complete | No | M10, D15, D17 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
+| M12 | Role settings for the thread limit and the timeouts | Milestone | Not started | Yes | M9, D22 | The role sets the thread limit and both timeouts from settings, rejects invalid values before any change, and keeps today's configuration when none is set. [Detail](#m12---role-settings-for-the-thread-limit-and-the-timeouts). |
 
 ### Decisions
 
@@ -56,6 +57,7 @@ This document separates implemented behavior, observed verification, and propose
 | D19 | A client is complete when every file of its boot sequence is fully received and the SHA-256 of each equals that of the published file; its time runs from its first read request to the end of the last file. For a PSC with uploads on, its upload is the last step: the client is complete when the server holds the uploaded file whole and its SHA-256 equals that of the file the client sent. Kernel start, root file system mounting, and application start are not measured here and belong to M6. | 2026-12-14 |
 | D20 | Pass rule: zero failed clients, and every test is repeated 3 times with all 3 meeting the rule. The pass line is 60 s for the slowest client under D19. A run over 60 s fails the pass line and is analysed; a run over 300 s is beyond what is acceptable, and a different way must be found. The exact time of every client and the records that explain it are kept for every run. Whether the pass line can be met, and what shortens the time, are results of the measurement, not assumptions. | 2026-12-14 |
 | D21 | The upload a PSC performs at the end of its boot is inside the capacity measurement, and its completion ends the time of that PSC (D19). A server setting that turns uploads on and off is designed as separate work; the current service is download-only. | 2026-12-14 |
+| D22 | The role takes three more optional settings, named like the existing role settings with the prefix `TFTPD_`: `TFTPD_MAXTHREAD` (default `100`), `TFTPD_TIMEOUT` (default `300`), and `TFTPD_RETRY_TIMEOUT` (default `5`). They are written to `CONFIG_SITE.local` as `MAXTHREAD`, `TFTPD_TIMEOUT`, and `RETRY_TIMEOUT`, and their defaults equal those of `configure/CONFIG_SITE`. This extends the names of D8. | 2026-12-14 |
 
 ### Milestone Details
 
@@ -784,6 +786,68 @@ Superseded Plan Artifacts: none
 ##### Closure Evidence
 
 Completed 2026-12-13. Deliverables: the test `tests/uboot.bash` and the build script `tests/uboot-build.bash` with `tests/uboot-build/`, landed in commit d2168c8 together with the plan and results of this milestone. Observed 2026-12-13T22:55:18Z after `git fetch`: `HEAD` and `origin/master` are both d2168c8 (`git rev-parse HEAD origin/master`). T1 to T4 passed in one run of 27 `[PASS]`, 0 `[FAIL]`, on the tree recorded in the T1 row; the earlier runs of the test (25 `[PASS]`) are not evidence. Observed and not changed here: this build of U-Boot has no IP defragmentation, so `tftpblocksize` 8192 is capped to 1468 and a raised block size has no effect on it; the tested image was built by hand and not by the script, and the script produced the same `.config` with a different `u-boot.rom` SHA-256, the cause of which was not examined. Not established here: behavior of the board and U-Boot version of the representative devices (D15, M6) and concurrent-device capacity (M5). The finished notice for the virtual machines of M10 and M11 has not been sent; later work may use them again.
+
+#### M12 - Role settings for the thread limit and the timeouts
+
+Origin: dae25fe / M12
+Identity History: none
+GitHub Issue: none
+Status: Not started
+
+##### Summary
+
+Let the Ansible role set the concurrent transfer limit and the two timeouts of the service, so that a server installed by the role can be run with the limit and timeouts a measurement needs.
+
+##### Scope
+
+Three optional role settings (D22), their defaults, their input check, their write to the site configuration, and tests of the role with and without them.
+
+Out of scope: changing the defaults of `configure/CONFIG_SITE`; changing the Make rules; the capacity measurement itself; the setting that turns uploads on and off.
+
+##### Completion Criteria
+
+- With none of the three settings given, the role installs the same configuration as before.
+- With a value given, the `OPTIONS` line of the `atftpd.conf` that `make install` places in the install location (`INSTALL_LOCATION` of `configure/CONFIG_SITE`) carries it, as `--maxthread`, `--tftpd-timeout`, or `--retry-timeout`.
+- A value that is not an integer of at least 1 stops the role before any change, as the existing required settings do.
+- The container tests of the role pass with the new settings in place.
+
+##### Dependencies And Decisions
+
+D22. Observed 2026-12-14 by reading the repository: no file under `ansible/` names the thread limit or a timeout; `ansible/roles/atftp/tasks/install.yml` writes `TFTPD_PORT`, `TFTPD_MULTICAST`, and `TFTPD_DIR` to `CONFIG_SITE.local`; `configure/CONFIG_SITE` holds `TFTPD_TIMEOUT=300`, `RETRY_TIMEOUT=5`, and `MAXTHREAD=100`. The comment in `ansible/roles/atftp/defaults/main.yml` that the role names match the Make settings does not hold for `TFTPD_MAXTHREAD` and `TFTPD_RETRY_TIMEOUT`, and is reworded in step 1. The capacity measurement measures each load point with the thread limit at or above the client count and varies the retry timeout; the work that executes it is registered after that plan is accepted and depends on this row.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+The steps below are proposals; listing them does not authorize implementation.
+
+1. Add the three settings with their defaults to `ansible/roles/atftp/defaults/main.yml`, reword its comment on the names, and write them to `CONFIG_SITE.local` in `ansible/roles/atftp/tasks/install.yml` under the Make names of D22.
+2. Add the integer check to the role's input check, before any change.
+3. Extend the role container test with a run that sets non-default values and reads the `atftpd.conf` of the completion criteria, and a run with an invalid value that stops before any change.
+4. Run the existing role container tests unchanged, and record the results.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run the role with none of the three settings and compare the `atftpd.conf` of the completion criteria with the one the role installed before this change. | Rocky 8.10 container with real systemd, as in the existing role tests | The `atftpd.conf` is the same. |
+| T2 | Integration | Run the role with `TFTPD_MAXTHREAD`, `TFTPD_TIMEOUT`, and `TFTPD_RETRY_TIMEOUT` set to non-default values and read the `atftpd.conf` of the completion criteria. | Same | Its `OPTIONS` line carries the three values. |
+| T3 | Integration | Run the role with a value that is not an integer, and with 0, for each setting. | Same | The role stops before any change and names the setting. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | Not run | Rocky 8.10 container with real systemd | Pending | Unchanged defaults require a run. |
+| T2 | Not run | Same | Pending | Carry-through of set values requires a run. |
+| T3 | Not run | Same | Pending | Input check requires a run. |
+
+##### Closure Evidence
+
+None.
 
 ## Backlog
 
