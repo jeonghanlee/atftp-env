@@ -30,7 +30,7 @@ This document separates implemented behavior, observed verification, and propose
 | M8 | Ansible role network acceptance on containers | Milestone | Complete | No | M9, D4, D5, D7, D8, D12, D13 | A client container on a listed network downloads a published file through the firewalld rule; an unlisted network is refused. [Detail](#m8---ansible-role-network-acceptance-on-containers). |
 | M10 | Ansible role host acceptance on Rocky 8.10 virtual machines | Milestone | Complete | No | M9, M8, G2, D12, D14, D16 | With SELinux enforcing and firewalld active, a listed source downloads a published file, an unlisted source is refused, and the service works after a reboot. [Detail](#m10---ansible-role-host-acceptance-on-rocky-810-virtual-machines). |
 | M11 | U-Boot client emulation under QEMU | Milestone | Complete | No | M10, D15, D17 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
-| M12 | Role settings for the thread limit and the timeouts | Milestone | Not started | Yes | M9, D22 | The role sets the thread limit and both timeouts from settings, rejects invalid values before any change, and keeps today's configuration when none is set. [Detail](#m12---role-settings-for-the-thread-limit-and-the-timeouts). |
+| M12 | Role settings for the thread limit, timeouts, and log verbosity | Milestone | Not started | Yes | M9, D22 | The role sets the thread limit, both timeouts, and the log verbosity from settings, rejects invalid values before any change, and keeps today's configuration when none is set. [Detail](#m12---role-settings-for-the-thread-limit-timeouts-and-log-verbosity). |
 
 ### Decisions
 
@@ -57,7 +57,7 @@ This document separates implemented behavior, observed verification, and propose
 | D19 | A client is complete when every file of its boot sequence is fully received and the SHA-256 of each equals that of the published file; its time runs from its first read request to the end of the last file. For a PSC with uploads on, its upload is the last step: the client is complete when the server holds the uploaded file whole and its SHA-256 equals that of the file the client sent. Kernel start, root file system mounting, and application start are not measured here and belong to M6. | 2026-12-14 |
 | D20 | Pass rule: zero failed clients, and every test is repeated 3 times with all 3 meeting the rule. The pass line is 60 s for the slowest client under D19. A run over 60 s fails the pass line and is analysed; a run over 300 s is beyond what is acceptable, and a different way must be found. The exact time of every client and the records that explain it are kept for every run. Whether the pass line can be met, and what shortens the time, are results of the measurement, not assumptions. | 2026-12-14 |
 | D21 | The upload a PSC performs at the end of its boot is inside the capacity measurement, and its completion ends the time of that PSC (D19). A server setting that turns uploads on and off is designed as separate work; the current service is download-only. | 2026-12-14 |
-| D22 | The role takes three more optional settings, named like the existing role settings with the prefix `TFTPD_`: `TFTPD_MAXTHREAD` (default `100`), `TFTPD_TIMEOUT` (default `300`), and `TFTPD_RETRY_TIMEOUT` (default `5`). They are written to `CONFIG_SITE.local` as `MAXTHREAD`, `TFTPD_TIMEOUT`, and `RETRY_TIMEOUT`, and their defaults equal those of `configure/CONFIG_SITE`. This extends the names of D8. | 2026-12-14 |
+| D22 | The role takes four more optional settings, named like the existing role settings with the prefix `TFTPD_`: `TFTPD_MAXTHREAD` (default `100`), `TFTPD_TIMEOUT` (default `300`), `TFTPD_RETRY_TIMEOUT` (default `5`), and `TFTPD_VERBOSE` (default `100`). They are written to `CONFIG_SITE.local` as `MAXTHREAD`, `TFTPD_TIMEOUT`, `RETRY_TIMEOUT`, and `TFTPD_VERBOSE`, and their defaults equal those of `configure/CONFIG_SITE`. This extends the names of D8. | 2026-12-14 |
 
 ### Milestone Details
 
@@ -340,7 +340,7 @@ The steps below are proposals; listing them does not authorize implementation.
 
 1. Write `docs/CAPACITY_PLAN.md` with the requirement: the load points (D2), the profiles (BLM only, PSC with firmware update off, PSC with firmware update on, and a mix at a BLM-to-PSC ratio and a PSC update setting that the plan states together with where the counts come from), the files and sizes observed above, the client options (block size 1468, as observed in M11), the completion definition (D19), and the pass rule (D20). Closes with the review of T1.
 2. In it, specify the scenarios, each with inputs, environment, observation, and expected result: calibration of the load generator (one address with many ports against many addresses, at small counts); the baseline of one client per profile; download load at 10, 30, 80, 200, 360, 400, and 500 clients with the thread limit at or above the count (D18); simultaneous against staggered start; PSC upload off on the shipped server, and upload on only after the setting of step 5 exists, so until then the off state is the only one that runs (D21); overload with more clients than the set limit, and recovery after it; and a variation of the options that bear on time (the retry timeout, the block size, and the spread of start times) around the point where the 60 s pass line is first missed, to find what shortens it. Closes with the reviews of T1, T2, and T4.
-3. Specify the evidence, kept as files named by the run: per client the start time and end time to the millisecond, the time of each file, the result, the SHA-256, and any timeout, retry, or error text; for a PSC with uploads on, also the SHA-256 of the file the server holds beside that of the file the client sent; per run the server log at a verbosity that shows the transfer statistics (atftpd man page: verbose level 6), a packet capture on the server, and the server CPU, memory, thread count, and network bytes; three runs per scenario. Every run that misses the 60 s pass line gets a written analysis of its cause from these records. Closes with the review of T1.
+3. Specify the evidence, kept as files named by the run: per client the start time and end time to the millisecond, the time of each file, the result, the SHA-256, and any timeout, retry, or error text; for a PSC with uploads on, also the SHA-256 of the file the server holds beside that of the file the client sent; per run the server log at verbosity 6, set through the role setting `TFTPD_VERBOSE` of M12 (the atftpd manual says that at 6 or higher the server logs the system load, the time between connections, and thread statistics such as files sent, files received, and aborts; the time of each client comes from the client records, and the shipped default of 100 is outside the manual's range of 0 to 7), a packet capture on the server, and the server CPU, memory, thread count, and network bytes; three runs per scenario. Every run that misses the 60 s pass line gets a written analysis of its cause from these records. Closes with the review of T1.
 4. State the boundary: results from real atftp clients on virtual machines do not replace the device acceptance of M6; U-Boot under QEMU (M11) is used only at small counts. Closes with the review of T3.
 5. List the follow-up work, to be added as register rows after acceptance: execution of the load tests; the server setting that turns uploads on and off, whose name and write restriction are not yet decided; and multicast, only when device and network support is established.
 
@@ -787,7 +787,7 @@ Superseded Plan Artifacts: none
 
 Completed 2026-12-13. Deliverables: the test `tests/uboot.bash` and the build script `tests/uboot-build.bash` with `tests/uboot-build/`, landed in commit d2168c8 together with the plan and results of this milestone. Observed 2026-12-13T22:55:18Z after `git fetch`: `HEAD` and `origin/master` are both d2168c8 (`git rev-parse HEAD origin/master`). T1 to T4 passed in one run of 27 `[PASS]`, 0 `[FAIL]`, on the tree recorded in the T1 row; the earlier runs of the test (25 `[PASS]`) are not evidence. Observed and not changed here: this build of U-Boot has no IP defragmentation, so `tftpblocksize` 8192 is capped to 1468 and a raised block size has no effect on it; the tested image was built by hand and not by the script, and the script produced the same `.config` with a different `u-boot.rom` SHA-256, the cause of which was not examined. Not established here: behavior of the board and U-Boot version of the representative devices (D15, M6) and concurrent-device capacity (M5). The finished notice for the virtual machines of M10 and M11 has not been sent; later work may use them again.
 
-#### M12 - Role settings for the thread limit and the timeouts
+#### M12 - Role settings for the thread limit, timeouts, and log verbosity
 
 Origin: dae25fe / M12
 Identity History: none
@@ -796,24 +796,24 @@ Status: Not started
 
 ##### Summary
 
-Let the Ansible role set the concurrent transfer limit and the two timeouts of the service, so that a server installed by the role can be run with the limit and timeouts a measurement needs.
+Let the Ansible role set the concurrent transfer limit, the two timeouts, and the log verbosity of the service, so that a server installed by the role can be run with the limit, timeouts, and log detail a measurement needs.
 
 ##### Scope
 
-Three optional role settings (D22), their defaults, their input check, their write to the site configuration, and tests of the role with and without them.
+Four optional role settings (D22), their defaults, their input check, their write to the site configuration, and tests of the role with and without them.
 
 Out of scope: changing the defaults of `configure/CONFIG_SITE`; changing the Make rules; the capacity measurement itself; the setting that turns uploads on and off.
 
 ##### Completion Criteria
 
-- With none of the three settings given, the role installs the same configuration as before.
-- With a value given, the `OPTIONS` line of the `atftpd.conf` that `make install` places in the install location (`INSTALL_LOCATION` of `configure/CONFIG_SITE`) carries it, as `--maxthread`, `--tftpd-timeout`, or `--retry-timeout`.
-- A value that is not an integer of at least 1 stops the role before any change, as the existing required settings do.
+- With none of the four settings given, the role installs the same configuration as before.
+- With a value given, the `OPTIONS` line of the `atftpd.conf` that `make install` places in the install location (`INSTALL_LOCATION` of `configure/CONFIG_SITE`) carries it, as `--maxthread`, `--tftpd-timeout`, `--retry-timeout`, or `--verbose`.
+- A value that is not an integer stops the role before any change, as the existing required settings do; the thread limit and the two timeouts must be at least 1, and the verbosity must be from 0 to 7, the range the atftpd manual gives. The range check skips a value equal to its default, so the default verbosity of 100 installs as before.
 - The container tests of the role pass with the new settings in place.
 
 ##### Dependencies And Decisions
 
-D22. Observed 2026-12-14 by reading the repository: no file under `ansible/` names the thread limit or a timeout; `ansible/roles/atftp/tasks/install.yml` writes `TFTPD_PORT`, `TFTPD_MULTICAST`, and `TFTPD_DIR` to `CONFIG_SITE.local`; `configure/CONFIG_SITE` holds `TFTPD_TIMEOUT=300`, `RETRY_TIMEOUT=5`, and `MAXTHREAD=100`. The comment in `ansible/roles/atftp/defaults/main.yml` that the role names match the Make settings does not hold for `TFTPD_MAXTHREAD` and `TFTPD_RETRY_TIMEOUT`, and is reworded in step 1. The capacity measurement measures each load point with the thread limit at or above the client count and varies the retry timeout; the work that executes it is registered after that plan is accepted and depends on this row.
+D22. Observed 2026-12-14 by reading the repository: no file under `ansible/` names the thread limit, a timeout, or the verbosity; `ansible/roles/atftp/tasks/install.yml` writes `TFTPD_PORT`, `TFTPD_MULTICAST`, and `TFTPD_DIR` to `CONFIG_SITE.local`; `configure/CONFIG_SITE` holds `TFTPD_TIMEOUT=300`, `RETRY_TIMEOUT=5`, `MAXTHREAD=100`, and `TFTPD_VERBOSE=100`; the atftpd manual gives the verbosity range as 0 to 7 and says the thread statistics appear at 6 or higher, so the default of 100 lies outside the documented range, and what atftpd does with it was not run. The comment in `ansible/roles/atftp/defaults/main.yml` that the role names match the Make settings does not hold for `TFTPD_MAXTHREAD` and `TFTPD_RETRY_TIMEOUT`, and is reworded in step 1. The capacity measurement measures each load point with the thread limit at or above the client count and varies the retry timeout, and it needs the server log at verbosity 6; the work that executes it is registered after that plan is accepted and depends on this row.
 
 ##### Implementation Plan
 
@@ -824,8 +824,8 @@ Superseded Plan Artifacts: none
 
 The steps below are proposals; listing them does not authorize implementation.
 
-1. Add the three settings with their defaults to `ansible/roles/atftp/defaults/main.yml`, reword its comment on the names, and write them to `CONFIG_SITE.local` in `ansible/roles/atftp/tasks/install.yml` under the Make names of D22.
-2. Add the integer check to the role's input check, before any change.
+1. Add the four settings with their defaults to `ansible/roles/atftp/defaults/main.yml`, reword its comment on the names, and write them to `CONFIG_SITE.local` in `ansible/roles/atftp/tasks/install.yml` under the Make names of D22.
+2. Add the integer check and the ranges of the completion criteria, with the exception for a value equal to its default, to the role's input check, before any change.
 3. Extend the role container test with a run that sets non-default values and reads the `atftpd.conf` of the completion criteria, and a run with an invalid value that stops before any change.
 4. Run the existing role container tests unchanged, and record the results.
 
@@ -833,9 +833,9 @@ The steps below are proposals; listing them does not authorize implementation.
 
 | Label | Layer | Method | Environment | Expected Result |
 | --- | --- | --- | --- | --- |
-| T1 | Integration | Run the role with none of the three settings and compare the `atftpd.conf` of the completion criteria with the one the role installed before this change. | Rocky 8.10 container with real systemd, as in the existing role tests | The `atftpd.conf` is the same. |
-| T2 | Integration | Run the role with `TFTPD_MAXTHREAD`, `TFTPD_TIMEOUT`, and `TFTPD_RETRY_TIMEOUT` set to non-default values and read the `atftpd.conf` of the completion criteria. | Same | Its `OPTIONS` line carries the three values. |
-| T3 | Integration | Run the role with a value that is not an integer, and with 0, for each setting. | Same | The role stops before any change and names the setting. |
+| T1 | Integration | Run the role with none of the four settings and compare the `atftpd.conf` of the completion criteria with the one the role installed before this change. | Rocky 8.10 container with real systemd, as in the existing role tests | The `atftpd.conf` is the same. |
+| T2 | Integration | Run the role with `TFTPD_MAXTHREAD`, `TFTPD_TIMEOUT`, `TFTPD_RETRY_TIMEOUT`, and `TFTPD_VERBOSE` (6) set to non-default values and read the `atftpd.conf` of the completion criteria. | Same | Its `OPTIONS` line carries the four values. |
+| T3 | Integration | Run the role with a value that is not an integer, for each setting; with 0 for the thread limit and each timeout; and with 8 for the verbosity. | Same | The role stops before any change and names the setting. |
 
 ##### Verification Results
 
