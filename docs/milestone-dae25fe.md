@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M5 (plan accepted and implementation authorized, not started) or M4 (Ready, no accepted plan). M9, M8, M10, M11, M12, and G2 are Complete. M4 and M5 stay Ready; M6 waits for G1.
+Next session entry point: `docs/milestone-dae25fe.md`, M5 (plan accepted, `docs/CAPACITY_PLAN.md` written and reviewed by T1 to T4; closes after the landing evidence is recorded and the follow-up rows of plan step 5 are added; T3 stays Partial by the decision recorded in Closure Evidence) or M4 (Ready, no accepted plan). M9, M8, M10, M11, M12, and G2 are Complete. M4 stays Ready; M6 waits for G1.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -21,7 +21,7 @@ This document separates implemented behavior, observed verification, and propose
 | M2 | Document and prepare baseline commit | Milestone | Complete | No | M1 | Baseline documentation and commit preparation completed; three commits published on 2026-10-10. [Detail](#m2---document-and-prepare-baseline-commit). |
 | M3 | Published directory policy | Milestone | Complete | No | D9, D10 | Reviewable policy defines ownership, publication, and recursive checks. [Detail](#m3---published-directory-policy). |
 | M4 | EPICS IOC monitoring design | Milestone | Not started | Yes | none | Reviewable design defines real TFTP probes, PVs, alarms, and failure tests. [Detail](#m4---epics-ioc-monitoring-design). |
-| M5 | Concurrent boot capacity plan | Milestone | Not started | Yes | D18, D19, D20, D21 | Approved measurement criteria and repeatable real-client load procedure. [Detail](#m5---concurrent-boot-capacity-plan). |
+| M5 | Concurrent boot capacity plan | Milestone | In progress | No | D18, D19, D20, D21 | Approved measurement criteria and repeatable real-client load procedure. [Detail](#m5---concurrent-boot-capacity-plan). |
 | G1 | Representative device information and access | External gate | Open | No | none | Device owners provide boot information and access to representative BLM and PSC devices. [Detail](#g1---representative-device-information-and-access). |
 | M6 | U-Boot device acceptance | Milestone | Blocked | No | G1 | Actual downloads, boot, and recovery meet device-specific criteria. [Detail](#m6---u-boot-device-acceptance). |
 | M7 | Service installation and configuration design | Milestone | Complete | No | D3, D4, D5, D6, D7, D8 | Reviewed design and verified Make installation path for a safe, predictable, reliable, easily configured service; role implementation follows in M9 and network acceptance in M8. [Detail](#m7---service-installation-and-configuration-design). |
@@ -304,7 +304,7 @@ None.
 Origin: dae25fe / M5
 Identity History: none
 GitHub Issue: none
-Status: Not started
+Status: In progress
 
 ##### Summary
 
@@ -355,14 +355,14 @@ Superseded Plan Artifacts: none
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| T1 | Not run | Measurement plan | Pending | Workload and evidence definitions require review. |
-| T2 | Not run | Measurement plan | Pending | Overload and recovery procedure requires review. |
-| T3 | Not run | Measurement plan | Pending | Deployment acceptance boundary requires review; no capacity claim is made. |
-| T4 | Not run | Measurement plan, the PSC boot script, the atftpd source | Pending | Upload scenarios require review. |
+| T1 | 2026-12-14T20:21Z | `docs/CAPACITY_PLAN.md` | Pass | Each of the 7 load points has inputs in the download scenario and the pass rule; all start together, runs end after 300 s, every file is checked by SHA-256, and the evidence section names the per-client and per-run records. Read, not run. |
+| T2 | 2026-12-14T20:21Z | `docs/CAPACITY_PLAN.md` | Pass | The overload scenario records each client as completed, failed, or delayed without assuming a queue or a retry, and checks recovery with 80 clients that must meet the pass rule. Read, not run. |
+| T3 | 2026-12-14T20:21Z | `docs/CAPACITY_PLAN.md` | Partial | The boundary section separates virtual-machine results from device acceptance and names the prerequisites: representative devices and their boot information. Met in part: the plan does not state the completion criteria of the device acceptance, which are set in M6 once G1 is complete. No capacity claim is made. |
+| T4 | 2026-12-14T20:21Z | `docs/CAPACITY_PLAN.md`, the PSC boot script variant that uploads, the atftpd 0.8.1 source | Pass | The script uploads the register dump with `tftpput` after the FPGA load and just before the program start, and on failure prints a warning and goes on. The atftpd source opens the file of a write request with `fopen(..., "w")` in `tftpd_file.c`. The refusal by the shipped service is exercised by the upload checks of `tests/network.bash`. Both states have inputs and observations, and the loss of the register dump with uploads off is named. Read, not run. |
 
 ##### Closure Evidence
 
-None.
+None yet. Still to do before closing: the landing evidence of the commit that carries the plan, and the register rows for the follow-up work of plan step 5. Decision 2026-12-14: the last completion criterion is met when the plan sets production-device acceptance apart and names its prerequisites, so T3 stays Partial and the device-specific criteria are set in M6.
 
 #### G1 - Representative device information and access
 
