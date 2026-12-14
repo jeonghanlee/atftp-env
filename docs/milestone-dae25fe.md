@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M11 (T1 to T4 observed Pass; the test and the build recipe are not yet committed). M9, M8, M10, and G2 are Complete. M4 and M5 stay Ready; M6 waits for G1.
+Next session entry point: `docs/milestone-dae25fe.md`, M4 or M5 (both Ready, no accepted plan). M9, M8, M10, M11, and G2 are Complete. M4 and M5 stay Ready; M6 waits for G1.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -29,7 +29,7 @@ This document separates implemented behavior, observed verification, and propose
 | M9 | Ansible role implementation and container verification | Milestone | Complete | No | M7, D4, D5, D7, D8, D11, D12 | Role installs and configures a Rocky 8.10 container; input validation, preflight, and a second run behave as designed. [Detail](#m9---ansible-role-implementation-and-container-verification). |
 | M8 | Ansible role network acceptance on containers | Milestone | Complete | No | M9, D4, D5, D7, D8, D12, D13 | A client container on a listed network downloads a published file through the firewalld rule; an unlisted network is refused. [Detail](#m8---ansible-role-network-acceptance-on-containers). |
 | M10 | Ansible role host acceptance on Rocky 8.10 virtual machines | Milestone | Complete | No | M9, M8, G2, D12, D14, D16 | With SELinux enforcing and firewalld active, a listed source downloads a published file, an unlisted source is refused, and the service works after a reboot. [Detail](#m10---ansible-role-host-acceptance-on-rocky-810-virtual-machines). |
-| M11 | U-Boot client emulation under QEMU | Milestone | In progress | No | M10, D15, D17 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
+| M11 | U-Boot client emulation under QEMU | Milestone | Complete | No | M10, D15, D17 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
 
 ### Decisions
 
@@ -718,7 +718,7 @@ Completed 2026-12-13. Deliverable: the test `tests/host.bash`, landed in commit 
 Origin: dae25fe / M11
 Identity History: none
 GitHub Issue: none
-Status: In progress
+Status: Complete
 
 ##### Summary
 
@@ -774,7 +774,7 @@ Superseded Plan Artifacts: none
 
 ##### Closure Evidence
 
-None.
+Completed 2026-12-13. Deliverables: the test `tests/uboot.bash` and the build script `tests/uboot-build.bash` with `tests/uboot-build/`, landed in commit d2168c8 together with the plan and results of this milestone. Observed 2026-12-13T22:55:18Z after `git fetch`: `HEAD` and `origin/master` are both d2168c8 (`git rev-parse HEAD origin/master`). T1 to T4 passed in one run of 27 `[PASS]`, 0 `[FAIL]`, on the tree recorded in the T1 row; the earlier runs of the test (25 `[PASS]`) are not evidence. Observed and not changed here: this build of U-Boot has no IP defragmentation, so `tftpblocksize` 8192 is capped to 1468 and a raised block size has no effect on it; the tested image was built by hand and not by the script, and the script produced the same `.config` with a different `u-boot.rom` SHA-256, the cause of which was not examined. Not established here: behavior of the board and U-Boot version of the representative devices (D15, M6) and concurrent-device capacity (M5). The finished notice for the virtual machines of M10 and M11 has not been sent; later work may use them again.
 
 ## Backlog
 
