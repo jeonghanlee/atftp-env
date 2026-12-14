@@ -59,7 +59,7 @@ function inside {
 
 function main {
     local c1=atftp-role-t1 c2=atftp-role-t2 c3=atftp-role-t3 c4=atftp-role-t4
-    local before after rules extra
+    local before after rules extra setting value
     require 'docker is available' command -v docker
     require 'ansible-playbook is available' command -v ansible-playbook
     WORKSPACE=$(mktemp -d "$TEST_ROOT/work/tmp/atftp-role.XXXXXX")
@@ -79,6 +79,9 @@ function main {
     require 'T1 socket is enabled' test "$(inside "$c1" systemctl is-enabled atftpd.socket)" = enabled
     require 'T1 socket is not started' test "$(docker exec "$c1" systemctl is-active atftpd.socket || true)" = inactive
     require 'T1 options disable multicast' inside "$c1" grep -q -- '--no-multicast' /opt/atftp/atftpd.conf
+    require 'T1 default options equal the line installed before the role took the limit and timeouts' \
+        test "$(inside "$c1" grep '^OPTIONS=' /opt/atftp/atftpd.conf)" = \
+        'OPTIONS="--tftpd-timeout 300 --retry-timeout 5 --no-multicast --maxthread 100 --verbose=100 /srv/tftp"'
 
     # T4, default port: one tftp service rule per client network.
     rules=$(inside "$c1" firewall-cmd --zone=public --list-rich-rules)
@@ -97,8 +100,16 @@ function main {
 
     # T4, non-default port: the service and the rules follow TFTPD_PORT.
     start_container "$c2"
-    play "$c2" '{"TFTPD_CLIENT_NETWORKS":'"$NETWORKS"',"TFTPD_FIREWALL_ZONE":"public","TFTPD_PORT":6969}'
+    play "$c2" "${extra%\}}"',"TFTPD_PORT":6969,"TFTPD_MAXTHREAD":250,"TFTPD_TIMEOUT":120,"TFTPD_RETRY_TIMEOUT":3,"TFTPD_VERBOSE":6}'
     require 'T4 run with a non-default port exits zero' test "$PLAY_STATUS" -eq 0
+    require 'settings given to the role reach the options line' \
+        test "$(inside "$c2" grep '^OPTIONS=' /opt/atftp/atftpd.conf)" = \
+        'OPTIONS="--tftpd-timeout 120 --retry-timeout 3 --no-multicast --maxthread 250 --verbose=6 /srv/tftp"'
+    play "$c2" "${extra%\}}"',"TFTPD_PORT":6969,"TFTPD_MAXTHREAD":300,"TFTPD_TIMEOUT":120,"TFTPD_RETRY_TIMEOUT":3,"TFTPD_VERBOSE":6}'
+    require 'rerun with a changed thread limit exits zero' test "$PLAY_STATUS" -eq 0
+    require 'rerun on the installed service updates the options line' \
+        test "$(inside "$c2" grep '^OPTIONS=' /opt/atftp/atftpd.conf)" = \
+        'OPTIONS="--tftpd-timeout 120 --retry-timeout 3 --no-multicast --maxthread 300 --verbose=6 /srv/tftp"'
     require 'T4 service atftpd names the configured port' \
         test "$(inside "$c2" firewall-cmd --permanent --service=atftpd --get-ports)" = '6969/udp'
     rules=$(inside "$c2" firewall-cmd --zone=public --list-rich-rules)
@@ -127,8 +138,20 @@ function main {
     play "$c4" '{"TFTPD_CLIENT_NETWORKS":'"$NETWORKS"',"TFTPD_FIREWALL_ZONE":"public","TFTPD_PORT":"abc"}'
     require 'T3 non-numeric port fails' test "$PLAY_STATUS" -ne 0
     require 'T3 message names TFTPD_PORT' grep -q 'TFTPD_PORT must be' <<< "$PLAY_OUTPUT"
-    require 'T3 no checkout after the three runs' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c4"
-    require 'T3 no firewalld rule after the three runs' test -z "$(inside "$c4" firewall-cmd --zone=public --list-rich-rules)"
+    for setting in TFTPD_MAXTHREAD TFTPD_TIMEOUT TFTPD_RETRY_TIMEOUT; do
+        for value in '"abc"' 0; do
+            play "$c4" "${extra%\}}"',"'"$setting"'":'"$value"'}'
+            require "T3 $setting=$value fails" test "$PLAY_STATUS" -ne 0
+            require "T3 message names $setting" grep -q "$setting must be an integer of at least 1" <<< "$PLAY_OUTPUT"
+        done
+    done
+    for value in '"abc"' 8; do
+        play "$c4" "${extra%\}}"',"TFTPD_VERBOSE":'"$value"'}'
+        require "T3 TFTPD_VERBOSE=$value fails" test "$PLAY_STATUS" -ne 0
+        require 'T3 message names TFTPD_VERBOSE' grep -q 'TFTPD_VERBOSE must be an integer from 0 to 7' <<< "$PLAY_OUTPUT"
+    done
+    require 'T3 no checkout after the invalid runs' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c4"
+    require 'T3 no firewalld rule after the invalid runs' test -z "$(inside "$c4" firewall-cmd --zone=public --list-rich-rules)"
 }
 
 trap cleanup EXIT

@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M4, M5, or M12 (all Ready, no accepted plan). M9, M8, M10, M11, and G2 are Complete. M4, M5, and M12 stay Ready; M6 waits for G1.
+Next session entry point: `docs/milestone-dae25fe.md`, M12 (In progress: implemented and verified, awaiting commit, push, and landing evidence); then M4 or M5 (both Ready, no accepted plan). M9, M8, M10, M11, and G2 are Complete. M4 and M5 stay Ready; M6 waits for G1.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -30,7 +30,7 @@ This document separates implemented behavior, observed verification, and propose
 | M8 | Ansible role network acceptance on containers | Milestone | Complete | No | M9, D4, D5, D7, D8, D12, D13 | A client container on a listed network downloads a published file through the firewalld rule; an unlisted network is refused. [Detail](#m8---ansible-role-network-acceptance-on-containers). |
 | M10 | Ansible role host acceptance on Rocky 8.10 virtual machines | Milestone | Complete | No | M9, M8, G2, D12, D14, D16 | With SELinux enforcing and firewalld active, a listed source downloads a published file, an unlisted source is refused, and the service works after a reboot. [Detail](#m10---ansible-role-host-acceptance-on-rocky-810-virtual-machines). |
 | M11 | U-Boot client emulation under QEMU | Milestone | Complete | No | M10, D15, D17 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
-| M12 | Role settings for the thread limit, timeouts, and log verbosity | Milestone | Not started | Yes | M9, D22 | The role sets the thread limit, both timeouts, and the log verbosity from settings, rejects invalid values before any change, and keeps today's configuration when none is set. [Detail](#m12---role-settings-for-the-thread-limit-timeouts-and-log-verbosity). |
+| M12 | Role settings for the thread limit, timeouts, and log verbosity | Milestone | In progress | No | M9, D22 | The role sets the thread limit, both timeouts, and the log verbosity from settings, rejects invalid values before any change, and keeps today's configuration when none is set. [Detail](#m12---role-settings-for-the-thread-limit-timeouts-and-log-verbosity). |
 
 ### Decisions
 
@@ -792,7 +792,7 @@ Completed 2026-12-13. Deliverables: the test `tests/uboot.bash` and the build sc
 Origin: dae25fe / M12
 Identity History: none
 GitHub Issue: none
-Status: Not started
+Status: In progress
 
 ##### Summary
 
@@ -813,16 +813,14 @@ Out of scope: changing the defaults of `configure/CONFIG_SITE`; changing the Mak
 
 ##### Dependencies And Decisions
 
-D22. Observed 2026-12-14 by reading the repository: no file under `ansible/` names the thread limit, a timeout, or the verbosity; `ansible/roles/atftp/tasks/install.yml` writes `TFTPD_PORT`, `TFTPD_MULTICAST`, and `TFTPD_DIR` to `CONFIG_SITE.local`; `configure/CONFIG_SITE` holds `TFTPD_TIMEOUT=300`, `RETRY_TIMEOUT=5`, `MAXTHREAD=100`, and `TFTPD_VERBOSE=100`; the atftpd manual gives the verbosity range as 0 to 7 and says the thread statistics appear at 6 or higher, so the default of 100 lies outside the documented range, and what atftpd does with it was not run. The comment in `ansible/roles/atftp/defaults/main.yml` that the role names match the Make settings does not hold for `TFTPD_MAXTHREAD` and `TFTPD_RETRY_TIMEOUT`, and is reworded in step 1. The capacity measurement measures each load point with the thread limit at or above the client count and varies the retry timeout, and it needs the server log at verbosity 6; the work that executes it is registered after that plan is accepted and depends on this row.
+D22. Observed 2026-12-14 by reading the repository: no file under `ansible/` names the thread limit, a timeout, or the verbosity; `ansible/roles/atftp/tasks/install.yml` writes `TFTPD_PORT`, `TFTPD_MULTICAST`, and `TFTPD_DIR` to `CONFIG_SITE.local`; `configure/CONFIG_SITE` holds `TFTPD_TIMEOUT=300`, `RETRY_TIMEOUT=5`, `MAXTHREAD=100`, and `TFTPD_VERBOSE=100`; the atftpd manual gives the verbosity range as 0 to 7 and says the thread statistics appear at 6 or higher, so the default of 100 lies outside the documented range, and what atftpd does with it was not run. The comment in `ansible/roles/atftp/defaults/main.yml` that the role names match the Make settings does not hold for `TFTPD_DEVICE_DIRS` (it has no Make setting), `TFTPD_MAXTHREAD`, and `TFTPD_RETRY_TIMEOUT`, and is reworded in step 1. The capacity measurement measures each load point with the thread limit at or above the client count and varies the retry timeout, and it needs the server log at verbosity 6; the work that executes it is registered after that plan is accepted and depends on this row.
 
 ##### Implementation Plan
 
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
+Plan Status: accepted
+Plan Acceptance: 2026-12-14, owner acceptance of this plan in session
+Implementation Authorization: 2026-12-14, owner authorization of this plan in session
 Superseded Plan Artifacts: none
-
-The steps below are proposals; listing them does not authorize implementation.
 
 1. Add the four settings with their defaults to `ansible/roles/atftp/defaults/main.yml`, reword its comment on the names, and write them to `CONFIG_SITE.local` in `ansible/roles/atftp/tasks/install.yml` under the Make names of D22.
 2. Add the integer check and the ranges of the completion criteria, with the exception for a value equal to its default, to the role's input check, before any change.
@@ -841,9 +839,9 @@ The steps below are proposals; listing them does not authorize implementation.
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| T1 | Not run | Rocky 8.10 container with real systemd | Pending | Unchanged defaults require a run. |
-| T2 | Not run | Same | Pending | Carry-through of set values requires a run. |
-| T3 | Not run | Same | Pending | Input check requires a run. |
+| T1 | 2026-12-14T18:00:22Z | Rocky 8.10 container with real systemd, `tests/role.bash` | Pass | Tree: dd7403f plus the uncommitted role and test changes of this milestone (52 `[PASS]`, 0 `[FAIL]`). The role at dd7403f without the changes, run in a container the same day before the edit, installed `OPTIONS="--tftpd-timeout 300 --retry-timeout 5 --no-multicast --maxthread 100 --verbose=100 /srv/tftp"`; the run without the four settings installed the identical line. |
+| T2 | 2026-12-14T18:00:22Z | Same | Pass | Same run. With `TFTPD_MAXTHREAD` 250, `TFTPD_TIMEOUT` 120, `TFTPD_RETRY_TIMEOUT` 3, `TFTPD_VERBOSE` 6 (and `TFTPD_PORT` 6969) the installed `atftpd.conf` held `OPTIONS="--tftpd-timeout 120 --retry-timeout 3 --no-multicast --maxthread 250 --verbose=6 /srv/tftp"`. Running the role again on that installed service with only `TFTPD_MAXTHREAD` changed to 300 exited zero and changed the line to `--maxthread 300`. |
+| T3 | 2026-12-14T18:00:22Z | Same | Pass | Same run. A non-integer value for each of the four settings, 0 for the thread limit and each timeout, and 8 for the verbosity each failed the role with a message naming the setting; afterwards the container held no checkout and no firewalld rule. |
 
 ##### Closure Evidence
 

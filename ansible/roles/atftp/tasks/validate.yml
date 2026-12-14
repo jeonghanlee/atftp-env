@@ -34,6 +34,30 @@
     quiet: true
     fail_msg: "TFTPD_MULTICAST must be 0 or 1."
 
+- name: Require a thread limit and timeouts that are integers of at least 1
+  ansible.builtin.assert:
+    that:
+      - item.value | string is match('^[0-9]+$')
+      - item.value | int >= 1
+    quiet: true
+    fail_msg: "{{ item.name }} must be an integer of at least 1."
+  loop:
+    - { name: TFTPD_MAXTHREAD, value: "{{ TFTPD_MAXTHREAD }}" }
+    - { name: TFTPD_TIMEOUT, value: "{{ TFTPD_TIMEOUT }}" }
+    - { name: TFTPD_RETRY_TIMEOUT, value: "{{ TFTPD_RETRY_TIMEOUT }}" }
+  loop_control:
+    label: "{{ item.name }}"
+
+# The shipped default of 100 lies outside the range 0 to 7 of the atftpd manual
+# and is accepted as it is, so that a run without the setting installs as before.
+- name: Require a log verbosity from 0 to 7 or the shipped default
+  ansible.builtin.assert:
+    that:
+      - TFTPD_VERBOSE | string is match('^[0-9]+$')
+      - TFTPD_VERBOSE | int <= 7 or TFTPD_VERBOSE | int == 100
+    quiet: true
+    fail_msg: "TFTPD_VERBOSE must be an integer from 0 to 7."
+
 - name: Require absolute paths without whitespace
   ansible.builtin.assert:
     that:

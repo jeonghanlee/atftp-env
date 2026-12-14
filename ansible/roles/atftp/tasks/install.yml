@@ -27,6 +27,10 @@
       TFTPD_PORT={{ TFTPD_PORT }}
       TFTPD_MULTICAST={{ TFTPD_MULTICAST }}
       TFTPD_DIR={{ TFTPD_DIR }}
+      MAXTHREAD={{ TFTPD_MAXTHREAD }}
+      TFTPD_TIMEOUT={{ TFTPD_TIMEOUT }}
+      RETRY_TIMEOUT={{ TFTPD_RETRY_TIMEOUT }}
+      TFTPD_VERBOSE={{ TFTPD_VERBOSE }}
     mode: "0644"
 
 - name: Fetch the upstream source
