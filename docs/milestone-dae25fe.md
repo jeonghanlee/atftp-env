@@ -319,7 +319,7 @@ Out of scope: Executing load tests or production-device acceptance; treating MAX
 
 ##### Dependencies And Decisions
 
-D2. Candidate load points of 50, 100, 200, and 500 clients are proposed, not an accepted capacity requirement.
+D2. Candidate load points are proposed, not an accepted capacity requirement: 10, 30, 80, 200, 360, 400, and 500 clients. They follow the device groups of the facility layout (planned positions, not installed counts), counting PSC and BLM network hosts. The counts come from the layout data. The exact group sizes and device counts are kept in the owner's records and are not published here. The point 200 is not a device group; it narrows where a limit lies between 80 and 360. Not checked: whether the device group counts overlap.
 
 ##### Implementation Plan
 
