@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M12 (In progress: implemented and verified, awaiting commit, push, and landing evidence); then M4 or M5 (both Ready, no accepted plan). M9, M8, M10, M11, and G2 are Complete. M4 and M5 stay Ready; M6 waits for G1.
+Next session entry point: `docs/milestone-dae25fe.md`, M5 (plan accepted and implementation authorized, not started) or M4 (Ready, no accepted plan). M9, M8, M10, M11, M12, and G2 are Complete. M4 and M5 stay Ready; M6 waits for G1.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -30,7 +30,7 @@ This document separates implemented behavior, observed verification, and propose
 | M8 | Ansible role network acceptance on containers | Milestone | Complete | No | M9, D4, D5, D7, D8, D12, D13 | A client container on a listed network downloads a published file through the firewalld rule; an unlisted network is refused. [Detail](#m8---ansible-role-network-acceptance-on-containers). |
 | M10 | Ansible role host acceptance on Rocky 8.10 virtual machines | Milestone | Complete | No | M9, M8, G2, D12, D14, D16 | With SELinux enforcing and firewalld active, a listed source downloads a published file, an unlisted source is refused, and the service works after a reboot. [Detail](#m10---ansible-role-host-acceptance-on-rocky-810-virtual-machines). |
 | M11 | U-Boot client emulation under QEMU | Milestone | Complete | No | M10, D15, D17 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
-| M12 | Role settings for the thread limit, timeouts, and log verbosity | Milestone | In progress | No | M9, D22 | The role sets the thread limit, both timeouts, and the log verbosity from settings, rejects invalid values before any change, and keeps today's configuration when none is set. [Detail](#m12---role-settings-for-the-thread-limit-timeouts-and-log-verbosity). |
+| M12 | Role settings for the thread limit, timeouts, and log verbosity | Milestone | Complete | No | M9, D22 | The role sets the thread limit, both timeouts, and the log verbosity from settings, rejects invalid values before any change, and keeps today's configuration when none is set. [Detail](#m12---role-settings-for-the-thread-limit-timeouts-and-log-verbosity). |
 
 ### Decisions
 
@@ -325,18 +325,16 @@ Out of scope: Executing load tests or production-device acceptance; designing or
 
 ##### Dependencies And Decisions
 
-D2. Candidate load points are proposed, not an accepted capacity requirement: 10, 30, 80, 200, 360, 400, and 500 clients. They follow the device groups of the facility layout (planned positions, not installed counts), counting PSC and BLM network hosts. The counts come from the layout data. The exact group sizes and device counts are kept in the owner's records and are not published here. The point 200 is not a device group; it narrows where a limit lies between 80 and 360. Not checked: whether the device group counts overlap.
+D2. Candidate load points are proposed, not an accepted capacity requirement: 10, 30, 80, 200, 360, 400, and 500 clients. They follow the device groups of the facility layout (planned positions, not installed counts), counting PSC and BLM network hosts. The counts come from the layout data. The exact group sizes and device counts are kept in the owner's records and are not published here. The point 200 is not a device group; it narrows where a limit lies between 80 and 360. Each rack is counted once and in one group, so the groups do not overlap by construction; whether one physical device is listed in two racks was not checked.
 
-D18, D19, D20, D21. D18 to D20 set the measurement conditions and D21 the scope of the upload. Work ordering: the baseline of one client per profile comes before the load points, so that the load results can be read against the time of one client alone. Observed 2026-12-14 by reading the working trees of the BLM boot content repository (v0.9.1 plus 4 commits) and the PSC boot configuration repository (af7249f), and the atftpd 0.8.1 source; these are repository states and source, not what a server holds, and no device or server was run. BLM: static address; the boot script (2,028 B) is fetched first, then the kernel image (3,474,016 B), the device tree (10,185 B), and the ramdisk (8,310,194 B) in sequence, 11,796,423 B in all; the root file system then comes over NFS, which is not measured here. PSC: address by DHCP after a wait of up to 10 s; the boot script (8,081 B), the bitstream (5,980,015 B), and the ELF (2,034,868 B) every boot, about 7.6 MiB for the bitstream and ELF; with firmware update on, also the boot image (988,424 B) and the environment (131,072 B), about 8.7 MiB in all. At the end of its boot a PSC uploads a text file of eight register values to `psc/regdump_<ipaddr>.txt`, named by its own address and overwritten at each boot; the script prints a warning and goes on when the upload fails. The atftpd 0.8.1 source opens the file of a write request with `fopen(..., "w")`, which creates a missing file and empties an existing one, so the atftpd program itself has no restriction to pre-created files such as the PSC repository documents for its own server; the shipped service refuses writes through its systemd policy and read-only published data (M1, M7), which was not run here. Not checked: whether the files in the repositories are those deployed, and which update steps are on in the field.
+D18, D19, D20, D21. D18 to D20 set the measurement conditions and D21 the scope of the upload. Work ordering: the baseline of one client per profile comes before the load points, so that the load results can be read against the time of one client alone. Observed 2026-12-14 by reading the boot content of the two device types and the atftpd 0.8.1 source; these are repository states and source, not what a server holds, and no device or server was run. BLM: static address; four files fetched in sequence (boot script, kernel image, device tree, ramdisk), about 11 MiB in all; the root file system then comes over NFS, which is not measured here. PSC: address by DHCP after a wait of up to 10 s; three files every boot (boot script, bitstream, firmware program), about 8 MiB in all; with firmware update on, two more files (boot image and environment), about 9 MiB in all. The owner states that the firmware update is also on in the field (2026-12-14), so the plan keeps both profiles. At the end of its boot a PSC uploads a small text file of register values, named by its own address and overwritten at each boot; the script prints a warning and goes on when the upload fails. The atftpd 0.8.1 source opens the file of a write request with `fopen(..., "w")`, which creates a missing file and empties an existing one, so the atftpd program itself has no restriction to pre-created files such as the devices' own server has; the shipped service refuses writes through its systemd policy and read-only published data (M1, M7), which was not run here. Not checked: whether the files read are those deployed, and how often the firmware update is on in the field.
 
 ##### Implementation Plan
 
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
+Plan Status: accepted
+Plan Acceptance: 2026-12-14, owner acceptance of this plan in session
+Implementation Authorization: 2026-12-14, owner authorization of this plan in session
 Superseded Plan Artifacts: none
-
-The steps below are proposals; listing them does not authorize implementation.
 
 1. Write `docs/CAPACITY_PLAN.md` with the requirement: the load points (D2), the profiles (BLM only, PSC with firmware update off, PSC with firmware update on, and a mix at a BLM-to-PSC ratio and a PSC update setting that the plan states together with where the counts come from), the files and sizes observed above, the client options (block size 1468, as observed in M11), the completion definition (D19), and the pass rule (D20). Closes with the review of T1.
 2. In it, specify the scenarios, each with inputs, environment, observation, and expected result: calibration of the load generator (one address with many ports against many addresses, at small counts); the baseline of one client per profile; download load at 10, 30, 80, 200, 360, 400, and 500 clients with the thread limit at or above the count (D18); simultaneous against staggered start; PSC upload off on the shipped server, and upload on only after the setting of step 5 exists, so until then the off state is the only one that runs (D21); overload with more clients than the set limit, and recovery after it; and a variation of the options that bear on time (the retry timeout, the block size, and the spread of start times) around the point where the 60 s pass line is first missed, to find what shortens it. Closes with the reviews of T1, T2, and T4.
@@ -792,7 +790,7 @@ Completed 2026-12-13. Deliverables: the test `tests/uboot.bash` and the build sc
 Origin: dae25fe / M12
 Identity History: none
 GitHub Issue: none
-Status: In progress
+Status: Complete
 
 ##### Summary
 
@@ -845,7 +843,7 @@ Superseded Plan Artifacts: none
 
 ##### Closure Evidence
 
-None.
+Completed 2026-12-14. Deliverables: the settings `TFTPD_MAXTHREAD`, `TFTPD_TIMEOUT`, `TFTPD_RETRY_TIMEOUT`, and `TFTPD_VERBOSE` in `ansible/roles/atftp/` (`defaults/main.yml`, `tasks/install.yml`, `tasks/validate.yml`) and the extended `tests/role.bash`, landed in commit e83831d together with the plan acceptance and results of this milestone. Observed 2026-12-14T18:04:17Z after `git fetch`: `HEAD` and `origin/master` are both e83831d, and `git diff --name-only HEAD origin/master` lists no path. T1 to T3 passed in one run of 52 `[PASS]`, 0 `[FAIL]`, on the tree recorded in the T1 row; the earlier run of 50 `[PASS]` is not evidence. Reviewed before the commit by second-person passes on the plan and on the implementation and by one third-person pass, which also ran a reapply case in a separate container; that case is now part of `tests/role.bash`. Observed and not changed here: `docs/SERVICE.md` names the settings only by their Make names and the role settings have no usage document; the atftpd source (`tftpd.c`) cuts a verbosity above 7 to 7, so the shipped default of 100 acts as 7 (read from source, not run). Not established here: the settings on a virtual machine of the host acceptance (the test ran on a container only).
 
 ## Backlog
 
