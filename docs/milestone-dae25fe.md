@@ -21,7 +21,7 @@ This document separates implemented behavior, observed verification, and propose
 | M2 | Document and prepare baseline commit | Milestone | Complete | No | M1 | Baseline documentation and commit preparation completed; three commits published on 2026-10-10. [Detail](#m2---document-and-prepare-baseline-commit). |
 | M3 | Published directory policy | Milestone | Complete | No | D9, D10 | Reviewable policy defines ownership, publication, and recursive checks. [Detail](#m3---published-directory-policy). |
 | M4 | EPICS IOC monitoring design | Milestone | Not started | Yes | none | Reviewable design defines real TFTP probes, PVs, alarms, and failure tests. [Detail](#m4---epics-ioc-monitoring-design). |
-| M5 | Concurrent boot capacity plan | Milestone | Not started | Yes | none | Approved measurement criteria and repeatable real-client load procedure. [Detail](#m5---concurrent-boot-capacity-plan). |
+| M5 | Concurrent boot capacity plan | Milestone | Not started | Yes | D18, D19, D20, D21 | Approved measurement criteria and repeatable real-client load procedure. [Detail](#m5---concurrent-boot-capacity-plan). |
 | G1 | Representative device information and access | External gate | Open | No | none | Device owners provide boot information and access to representative BLM and PSC devices. [Detail](#g1---representative-device-information-and-access). |
 | M6 | U-Boot device acceptance | Milestone | Blocked | No | G1 | Actual downloads, boot, and recovery meet device-specific criteria. [Detail](#m6---u-boot-device-acceptance). |
 | M7 | Service installation and configuration design | Milestone | Complete | No | D3, D4, D5, D6, D7, D8 | Reviewed design and verified Make installation path for a safe, predictable, reliable, easily configured service; role implementation follows in M9 and network acceptance in M8. [Detail](#m7---service-installation-and-configuration-design). |
@@ -52,6 +52,10 @@ This document separates implemented behavior, observed verification, and propose
 | D15 | The representative device client is emulated first by a generic U-Boot build under QEMU; it is rebuilt for the board and U-Boot version of the representative devices when the owner provides them. | 2026-12-12 |
 | D16 | The owner decided that G2 is met by two Rocky 8.10 virtual machines on one network with SELinux Enforcing and firewalld running on the server, with the client virtual machine and this host as separate source addresses. A real client reaching the server across the firewalld zone is verified in M10, not by the gate. | 2026-12-13 |
 | D17 | The first generic U-Boot build is for the x86 QEMU machine; an ARM target is left to the board build of D15. | 2026-12-13 |
+| D18 | Each load point is measured with the thread limit (`MAXTHREAD`) at or above the number of clients; the default of 100 is not tested on its own. One overload test sends more clients than the set limit. | 2026-12-14 |
+| D19 | A client is complete when every file of its boot sequence is fully received and the SHA-256 of each equals that of the published file; its time runs from its first read request to the end of the last file. For a PSC with uploads on, its upload is the last step: the client is complete when the server holds the uploaded file whole and its SHA-256 equals that of the file the client sent. Kernel start, root file system mounting, and application start are not measured here and belong to M6. | 2026-12-14 |
+| D20 | Pass rule: zero failed clients, and every test is repeated 3 times with all 3 meeting the rule. The pass line is 60 s for the slowest client under D19. A run over 60 s fails the pass line and is analysed; a run over 300 s is beyond what is acceptable, and a different way must be found. The exact time of every client and the records that explain it are kept for every run. Whether the pass line can be met, and what shortens the time, are results of the measurement, not assumptions. | 2026-12-14 |
+| D21 | The upload a PSC performs at the end of its boot is inside the capacity measurement, and its completion ends the time of that PSC (D19). A server setting that turns uploads on and off is designed as separate work; the current service is download-only. | 2026-12-14 |
 
 ### Milestone Details
 
@@ -306,9 +310,9 @@ Define a measurement plan for simultaneous firmware or boot downloads.
 
 ##### Scope
 
-Client count, approved file sizes, completion deadline, supported client options, simultaneous request launch, correctness, completion-time distribution, failures, retransmissions where observable, and server/network resource usage.
+Client count, approved file sizes, completion deadline, supported client options, simultaneous request launch, correctness, completion-time distribution, failures, retransmissions where observable, server/network resource usage, the options that bear on completion time, and the upload a PSC performs at the end of its boot.
 
-Out of scope: Executing load tests or production-device acceptance; treating MAXTHREAD as a throughput guarantee; equating Docker processes with physical-device acceptance.
+Out of scope: Executing load tests or production-device acceptance; designing or building the server setting that turns uploads on and off (separate work, D21); treating MAXTHREAD as a throughput guarantee; equating Docker processes with physical-device acceptance.
 
 ##### Completion Criteria
 
@@ -321,6 +325,8 @@ Out of scope: Executing load tests or production-device acceptance; treating MAX
 
 D2. Candidate load points are proposed, not an accepted capacity requirement: 10, 30, 80, 200, 360, 400, and 500 clients. They follow the device groups of the facility layout (planned positions, not installed counts), counting PSC and BLM network hosts. The counts come from the layout data. The exact group sizes and device counts are kept in the owner's records and are not published here. The point 200 is not a device group; it narrows where a limit lies between 80 and 360. Not checked: whether the device group counts overlap.
 
+D18, D19, D20, D21. D18 to D20 set the measurement conditions and D21 the scope of the upload. Work ordering: the baseline of one client per profile comes before the load points, so that the load results can be read against the time of one client alone. Observed 2026-12-14 by reading the working trees of the BLM boot content repository (v0.9.1 plus 4 commits) and the PSC boot configuration repository (af7249f), and the atftpd 0.8.1 source; these are repository states and source, not what a server holds, and no device or server was run. BLM: static address; the boot script (2,028 B) is fetched first, then the kernel image (3,474,016 B), the device tree (10,185 B), and the ramdisk (8,310,194 B) in sequence, 11,796,423 B in all; the root file system then comes over NFS, which is not measured here. PSC: address by DHCP after a wait of up to 10 s; the boot script (8,081 B), the bitstream (5,980,015 B), and the ELF (2,034,868 B) every boot, about 7.6 MiB for the bitstream and ELF; with firmware update on, also the boot image (988,424 B) and the environment (131,072 B), about 8.7 MiB in all. At the end of its boot a PSC uploads a text file of eight register values to `psc/regdump_<ipaddr>.txt`, named by its own address and overwritten at each boot; the script prints a warning and goes on when the upload fails. The atftpd 0.8.1 source opens the file of a write request with `fopen(..., "w")`, which creates a missing file and empties an existing one, so the atftpd program itself has no restriction to pre-created files such as the PSC repository documents for its own server; the shipped service refuses writes through its systemd policy and read-only published data (M1, M7), which was not run here. Not checked: whether the files in the repositories are those deployed, and which update steps are on in the field.
+
 ##### Implementation Plan
 
 Plan Status: draft
@@ -330,10 +336,11 @@ Superseded Plan Artifacts: none
 
 The steps below are proposals; listing them does not authorize implementation.
 
-1. Define the operational boot requirement and measurement conditions.
-2. Specify a repeatable real-client load procedure and evidence format.
-3. Define how measurements will be compared against the accepted requirement.
-4. Define later implementation, Docker load-test, and production acceptance work; evaluate multicast only when device and network support is established.
+1. Write `docs/CAPACITY_PLAN.md` with the requirement: the load points (D2), the profiles (BLM only, PSC with firmware update off, PSC with firmware update on, and a mix at a BLM-to-PSC ratio and a PSC update setting that the plan states together with where the counts come from), the files and sizes observed above, the client options (block size 1468, as observed in M11), the completion definition (D19), and the pass rule (D20). Closes with the review of T1.
+2. In it, specify the scenarios, each with inputs, environment, observation, and expected result: calibration of the load generator (one address with many ports against many addresses, at small counts); the baseline of one client per profile; download load at 10, 30, 80, 200, 360, 400, and 500 clients with the thread limit at or above the count (D18); simultaneous against staggered start; PSC upload off on the shipped server, and upload on only after the setting of step 5 exists, so until then the off state is the only one that runs (D21); overload with more clients than the set limit, and recovery after it; and a variation of the options that bear on time (the retry timeout, the block size, and the spread of start times) around the point where the 60 s pass line is first missed, to find what shortens it. Closes with the reviews of T1, T2, and T4.
+3. Specify the evidence, kept as files named by the run: per client the start time and end time to the millisecond, the time of each file, the result, the SHA-256, and any timeout, retry, or error text; for a PSC with uploads on, also the SHA-256 of the file the server holds beside that of the file the client sent; per run the server log at a verbosity that shows the transfer statistics (atftpd man page: verbose level 6), a packet capture on the server, and the server CPU, memory, thread count, and network bytes; three runs per scenario. Every run that misses the 60 s pass line gets a written analysis of its cause from these records. Closes with the review of T1.
+4. State the boundary: results from real atftp clients on virtual machines do not replace the device acceptance of M6; U-Boot under QEMU (M11) is used only at small counts. Closes with the review of T3.
+5. List the follow-up work, to be added as register rows after acceptance: execution of the load tests; the server setting that turns uploads on and off, whose name and write restriction are not yet decided; and multicast, only when device and network support is established.
 
 ##### Test Plan
 
@@ -342,6 +349,7 @@ The steps below are proposals; listing them does not authorize implementation.
 | T1 | Plan review | Check workload, synchronization, bounded execution, file validation, and evidence definitions. | Measurement plan | Every load point has defined inputs and observable acceptance criteria. |
 | T2 | Plan review | Walk overload and recovery scenarios against the proposed procedure. | Measurement plan | The procedure measures outcomes without assuming queue or retry behavior. |
 | T3 | Plan review | Check the boundary between Docker results and actual-device acceptance. | Measurement plan | Later deployment tests have explicit prerequisites and completion criteria. |
+| T4 | Plan review | Walk the PSC upload scenarios, on and off, against the boot script and the atftpd write handling. | Measurement plan, the PSC boot script, the atftpd source | Both states have inputs and observable outcomes, and the loss of the register dump when uploads are off is named. |
 
 ##### Verification Results
 
@@ -350,6 +358,7 @@ The steps below are proposals; listing them does not authorize implementation.
 | T1 | Not run | Measurement plan | Pending | Workload and evidence definitions require review. |
 | T2 | Not run | Measurement plan | Pending | Overload and recovery procedure requires review. |
 | T3 | Not run | Measurement plan | Pending | Deployment acceptance boundary requires review; no capacity claim is made. |
+| T4 | Not run | Measurement plan, the PSC boot script, the atftpd source | Pending | Upload scenarios require review. |
 
 ##### Closure Evidence
 
