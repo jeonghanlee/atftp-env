@@ -8,6 +8,7 @@
 - [Install packages, identity, and directories](INSTALL.md)
 - [Verify the installation and transfers](VERIFICATION.md)
 - [Accept the deployment host](ACCEPTANCE.md)
+- [Boot capacity measurement plan](CAPACITY_PLAN.md)
 - [Operate the service lifecycle](USER_GUIDE.md)
   - [Publish a versioned file](PUBLISH.md)
   - [Roll back a published file](REVERT.md)
