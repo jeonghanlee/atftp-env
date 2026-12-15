@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M4 (EPICS IOC monitoring design), M13 (load test execution), or M14 (upload setting); each is Ready and has no accepted plan. M15 waits for its condition and M6 waits for G1. M5, M9, M8, M10, M11, M12, and G2 are Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, M13 (load test execution; plan accepted and implementation authorized on 2026-12-15, the load generator script name is to be approved before it is written), M4 (EPICS IOC monitoring design), or M14 (upload setting); each is Ready, and M4 and M14 have no accepted plan. M15 waits for its condition and M6 waits for G1. M5, M9, M8, M10, M11, M12, and G2 are Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -877,12 +877,18 @@ D18, D19, D20, D21 set the measurement conditions, the completion rule, the pass
 
 ##### Implementation Plan
 
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
+Plan Status: accepted
+Plan Acceptance: 2026-12-15, owner acceptance of this plan in session
+Implementation Authorization: 2026-12-15, owner authorization of this plan in session
 Superseded Plan Artifacts: none
 
-To be written. It must name where the client hosts and the load generator come from and how a run is started and recorded.
+1. Client hosts. Two virtual machines on the client network of the server, provided by the test virtual machine provider, run the clients. After the calibration, more hosts are requested only when one host cannot run a load point. The extra IPv4 addresses that the calibration scenario needs are chosen from candidates the provider confirms as unused by any guest or reservation, and are added by the operator over SSH before a run that needs them, because they do not survive a reboot. Verification: each host reaches the server, and before such a run each host holds the confirmed extra addresses on its interface.
+2. Stand-in files. The published files have the names by role and the sizes of each profile. Their SHA-256 is recorded in the untracked `work/` directory of the operator host before the first run. Verification: the recorded SHA-256 equals that of the file in the published root of the server.
+3. Load generator. A new Bash script under `tests/` runs real atftp clients on a client host, one process per client, and writes the records of the evidence section for each client. Its name is approved before it is written. Verification: one client of each profile downloads its stand-in files and the SHA-256 of each file equals the value recorded in step 2.
+4. Start of a run. The operator host sends one common start time to every client host over SSH. Each client waits until that time before its first request. For the staggered start, the script spreads the client start times evenly over the window the scenario names. Every run records the clock difference between the client hosts and the operator host. Verification: the first request of each client in the server log falls within the spread the run records.
+5. Records. At the end of a run the records of every client host and the server records of the evidence section are copied to the untracked `work/` directory of the operator host, under the run name of the plan. They are not committed. Verification: each run has every record the evidence section names.
+6. Order. The calibration runs first and fixes the arrangement of the later scenarios. The baseline and the download load at the 7 load points follow, then the staggered start, the upload in its off state, the overload with recovery, and the option variation. Each run is made 3 times. Verification: every scenario of the plan has a run for each input it names, 3 times each, and each run has its records.
+7. Results. For each load point the result against the pass rule is written into this detail, with no host names, addresses, or per-client records. Every run that misses the 60 s line gets its written analysis from its records. Verification: the completion criteria above are met.
 
 ##### Test Plan
 
