@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M5 (plan accepted, `docs/CAPACITY_PLAN.md` written and reviewed by T1 to T4; closes after the landing evidence is recorded and the follow-up rows of plan step 5 are added; T3 stays Partial by the decision recorded in Closure Evidence) or M4 (Ready, no accepted plan). M9, M8, M10, M11, M12, and G2 are Complete. M4 stays Ready; M6 waits for G1.
+Next session entry point: `docs/milestone-dae25fe.md`, M4 (EPICS IOC monitoring design), M13 (load test execution), or M14 (upload setting); each is Ready and has no accepted plan. M15 waits for its condition and M6 waits for G1. M5, M9, M8, M10, M11, M12, and G2 are Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -21,7 +21,7 @@ This document separates implemented behavior, observed verification, and propose
 | M2 | Document and prepare baseline commit | Milestone | Complete | No | M1 | Baseline documentation and commit preparation completed; three commits published on 2026-10-10. [Detail](#m2---document-and-prepare-baseline-commit). |
 | M3 | Published directory policy | Milestone | Complete | No | D9, D10 | Reviewable policy defines ownership, publication, and recursive checks. [Detail](#m3---published-directory-policy). |
 | M4 | EPICS IOC monitoring design | Milestone | Not started | Yes | none | Reviewable design defines real TFTP probes, PVs, alarms, and failure tests. [Detail](#m4---epics-ioc-monitoring-design). |
-| M5 | Concurrent boot capacity plan | Milestone | In progress | No | D18, D19, D20, D21 | Approved measurement criteria and repeatable real-client load procedure. [Detail](#m5---concurrent-boot-capacity-plan). |
+| M5 | Concurrent boot capacity plan | Milestone | Complete | No | D18, D19, D20, D21 | Approved measurement criteria and repeatable real-client load procedure. [Detail](#m5---concurrent-boot-capacity-plan). |
 | G1 | Representative device information and access | External gate | Open | No | none | Device owners provide boot information and access to representative BLM and PSC devices. [Detail](#g1---representative-device-information-and-access). |
 | M6 | U-Boot device acceptance | Milestone | Blocked | No | G1 | Actual downloads, boot, and recovery meet device-specific criteria. [Detail](#m6---u-boot-device-acceptance). |
 | M7 | Service installation and configuration design | Milestone | Complete | No | D3, D4, D5, D6, D7, D8 | Reviewed design and verified Make installation path for a safe, predictable, reliable, easily configured service; role implementation follows in M9 and network acceptance in M8. [Detail](#m7---service-installation-and-configuration-design). |
@@ -31,6 +31,9 @@ This document separates implemented behavior, observed verification, and propose
 | M10 | Ansible role host acceptance on Rocky 8.10 virtual machines | Milestone | Complete | No | M9, M8, G2, D12, D14, D16 | With SELinux enforcing and firewalld active, a listed source downloads a published file, an unlisted source is refused, and the service works after a reboot. [Detail](#m10---ansible-role-host-acceptance-on-rocky-810-virtual-machines). |
 | M11 | U-Boot client emulation under QEMU | Milestone | Complete | No | M10, D15, D17 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
 | M12 | Role settings for the thread limit, timeouts, and log verbosity | Milestone | Complete | No | M9, D22 | The role sets the thread limit, both timeouts, and the log verbosity from settings, rejects invalid values before any change, and keeps today's configuration when none is set. [Detail](#m12---role-settings-for-the-thread-limit-timeouts-and-log-verbosity). |
+| M13 | Boot capacity load test execution | Milestone | Not started | Yes | M5, D18, D19, D20, D21 | The scenarios of `docs/CAPACITY_PLAN.md` are run and the records of every run exist. [Detail](#m13---boot-capacity-load-test-execution). |
+| M14 | Upload on and off server setting | Milestone | Not started | Yes | M5, D21 | A server setting turns the upload on and off under a write restriction, off by default. [Detail](#m14---upload-on-and-off-server-setting). |
+| M15 | Multicast boot evaluation | Milestone | Conditional | No | none | Evaluated when support in the devices and the network is established. [Detail](#m15---multicast-boot-evaluation). |
 
 ### Decisions
 
@@ -304,7 +307,7 @@ None.
 Origin: dae25fe / M5
 Identity History: none
 GitHub Issue: none
-Status: In progress
+Status: Complete
 
 ##### Summary
 
@@ -362,7 +365,7 @@ Superseded Plan Artifacts: none
 
 ##### Closure Evidence
 
-None yet. Still to do before closing: the landing evidence of the commit that carries the plan, and the register rows for the follow-up work of plan step 5. Decision 2026-12-14: the last completion criterion is met when the plan sets production-device acceptance apart and names its prerequisites, so T3 stays Partial and the device-specific criteria are set in M6.
+Completed 2026-12-14. Landed in commit dd10dc6, which carries `docs/CAPACITY_PLAN.md` and the results of T1 to T4. Observed 2026-12-14T22:04:28Z after `git fetch`: `HEAD` and `origin/master` are both dd10dc6 (`git rev-parse HEAD '@{upstream}'`). The follow-up work of plan step 5 is registered as M13 (execution of the scenarios), M14 (the upload on and off setting), and M15 (multicast, conditional). Decision 2026-12-14: the last completion criterion is met when the plan sets production-device acceptance apart and names its prerequisites, so T3 stays Partial and the device-specific criteria are set in M6.
 
 #### G1 - Representative device information and access
 
@@ -844,6 +847,166 @@ Superseded Plan Artifacts: none
 ##### Closure Evidence
 
 Completed 2026-12-14. Deliverables: the settings `TFTPD_MAXTHREAD`, `TFTPD_TIMEOUT`, `TFTPD_RETRY_TIMEOUT`, and `TFTPD_VERBOSE` in `ansible/roles/atftp/` (`defaults/main.yml`, `tasks/install.yml`, `tasks/validate.yml`) and the extended `tests/role.bash`, landed in commit e83831d together with the plan acceptance and results of this milestone. Observed 2026-12-14T18:04:17Z after `git fetch`: `HEAD` and `origin/master` are both e83831d, and `git diff --name-only HEAD origin/master` lists no path. T1 to T3 passed in one run of 52 `[PASS]`, 0 `[FAIL]`, on the tree recorded in the T1 row; the earlier run of 50 `[PASS]` is not evidence. Reviewed before the commit by second-person passes on the plan and on the implementation and by one third-person pass, which also ran a reapply case in a separate container; that case is now part of `tests/role.bash`. Observed and not changed here: `docs/SERVICE.md` names the settings only by their Make names and the role settings have no usage document; the atftpd source (`tftpd.c`) cuts a verbosity above 7 to 7, so the shipped default of 100 acts as 7 (read from source, not run). Not established here: the settings on a virtual machine of the host acceptance (the test ran on a container only).
+
+#### M13 - Boot capacity load test execution
+
+Origin: dae25fe / M13
+Identity History: none
+GitHub Issue: none
+Status: Not started
+
+##### Summary
+
+Run the scenarios of `docs/CAPACITY_PLAN.md` with real atftp clients against the shipped server and keep the records of every run.
+
+##### Scope
+
+The client hosts and the load generator, the published stand-in files with their SHA-256, the runs of every scenario of the plan with three repeats, the per-client and per-run records of the evidence section, and a written analysis of every run that misses the 60 s pass line.
+
+Out of scope: device acceptance (M6); changing the server or the role to pass the line; the server setting that turns uploads on and off (M14), so the upload scenario runs in its off state only; multicast (M15).
+
+##### Completion Criteria
+
+- Every scenario of the plan has been run 3 times, and the records of the evidence section exist for every run.
+- The result of every load point against the pass rule is stated, with the first load point that misses the 60 s line, if any.
+- Every run that misses the line has a written analysis of its cause from its records.
+
+##### Dependencies And Decisions
+
+D18, D19, D20, D21 set the measurement conditions, the completion rule, the pass rule, and the scope of the upload. The runs need client hosts and a load generator that this repository does not hold; where they come from is settled in the plan of this milestone.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+To be written. It must name where the client hosts and the load generator come from and how a run is started and recorded.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run the calibration scenario of the plan. | Server and client hosts as in the plan | The arrangement for the later scenarios is chosen from the measured difference. |
+| T2 | Integration | Run the baseline scenario and the download load scenario at every load point. | Same | Each run has its records, and the result against the pass rule is stated. |
+| T3 | Integration | Run the staggered start, upload off, overload and recovery, and option variation scenarios, and write the analysis of every run that misses the 60 s pass line. | Same | Each run has its records, and every miss has its written analysis. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | Not run | Server and client hosts as in the plan | Pending | Requires the plan of this milestone and the hosts. |
+| T2 | Not run | Same | Pending | Requires the plan of this milestone and the hosts. |
+| T3 | Not run | Same | Pending | Requires the plan of this milestone and the hosts. |
+
+##### Closure Evidence
+
+None.
+
+#### M14 - Upload on and off server setting
+
+Origin: dae25fe / M14
+Identity History: none
+GitHub Issue: none
+Status: Not started
+
+##### Summary
+
+Add a server setting that turns the upload of a small file on and off, with the shipped service staying download-only by default.
+
+##### Scope
+
+The name of the setting, the restriction on what a write request may create or overwrite, its place in the Make configuration and in the Ansible role, and tests of the off and the on state.
+
+Out of scope: the capacity measurement (M13); device acceptance (M6); changing the default, which stays off.
+
+##### Completion Criteria
+
+- With the setting off, the service refuses a write request as it does today.
+- With the setting on, a write request can create or overwrite only the files the restriction allows, and published boot files cannot be written.
+- The name of the setting and the write restriction are fixed in the plan of this milestone and agree with the published-tree policy of M3, under which no file has a group or other write bit.
+
+##### Dependencies And Decisions
+
+D21 puts the upload a PSC performs at the end of its boot inside the measurement and keeps the on and off setting as separate work. The atftpd 0.8.1 source creates or empties the file of a write request, so the restriction cannot rest on the program alone. The name of the setting and the write restriction are not decided.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+To be written.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | With the setting off, send a write request. | Rocky 8.10 container with real systemd | The request is refused and no file is created. |
+| T2 | Integration | With the setting on, send a write request for an allowed file and for a published boot file. | Same | The allowed file is stored whole, and the boot file is unchanged. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | Not run | Rocky 8.10 container with real systemd | Pending | Requires the plan of this milestone. |
+| T2 | Not run | Same | Pending | Requires the plan of this milestone. |
+
+##### Closure Evidence
+
+None.
+
+#### M15 - Multicast boot evaluation
+
+Origin: dae25fe / M15
+Identity History: none
+GitHub Issue: none
+Status: Conditional
+
+##### Summary
+
+Evaluate whether multicast boot is worth adding to the download service. It stays off by default (D3).
+
+##### Scope
+
+Whether the devices and the network support multicast boot, and the effect it would have on simultaneous boots.
+
+Out of scope: any change to the shipped service while the condition below is not observed.
+
+##### Completion Criteria
+
+- The condition below has been observed, and a written evaluation states whether multicast boot is adopted.
+
+##### Dependencies And Decisions
+
+Condition: support for multicast boot in the devices and the network is established. Until it is observed, the row stays Conditional; an explicit decision may then defer or retire it.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+To be written after the condition is observed.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Evaluation | Check device and network support for multicast boot. | Devices and network | Support is stated as present or absent. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | Not run | Devices and network | Pending | The condition is not observed. |
+
+##### Closure Evidence
+
+None.
 
 ## Backlog
 
