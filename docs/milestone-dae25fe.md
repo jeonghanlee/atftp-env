@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M13 (load test execution; plan accepted and implementation authorized on 2026-12-15, the load generator script name is to be approved before it is written), M4 (EPICS IOC monitoring design), or M14 (upload setting); each is Ready, and M4 and M14 have no accepted plan. M15 waits for its condition and M6 waits for G1. M5, M9, M8, M10, M11, M12, and G2 are Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, M13 (load test execution, in progress: plan steps 1 to 4 are done on 2026-12-15 except the extra addresses of step 1 and the server-log check of step 4, which are not done yet; the next step is the calibration scenario, see Progress in its Dependencies And Decisions), M4 (EPICS IOC monitoring design), or M14 (upload setting); M4 and M14 are Ready and have no accepted plan. M15 waits for its condition, M6 waits for G1, and M16 waits for G3. M5, M9, M8, M10, M11, M12, and G2 are Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits d1a4981, 6db0cc8, and b1f4d13. Container results do not establish production-host acceptance or concurrent-device capacity.
 
@@ -31,9 +31,11 @@ This document separates implemented behavior, observed verification, and propose
 | M10 | Ansible role host acceptance on Rocky 8.10 virtual machines | Milestone | Complete | No | M9, M8, G2, D12, D14, D16 | With SELinux enforcing and firewalld active, a listed source downloads a published file, an unlisted source is refused, and the service works after a reboot. [Detail](#m10---ansible-role-host-acceptance-on-rocky-810-virtual-machines). |
 | M11 | U-Boot client emulation under QEMU | Milestone | Complete | No | M10, D15, D17 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
 | M12 | Role settings for the thread limit, timeouts, and log verbosity | Milestone | Complete | No | M9, D22 | The role sets the thread limit, both timeouts, and the log verbosity from settings, rejects invalid values before any change, and keeps today's configuration when none is set. [Detail](#m12---role-settings-for-the-thread-limit-timeouts-and-log-verbosity). |
-| M13 | Boot capacity load test execution | Milestone | Not started | Yes | M5, D18, D19, D20, D21 | The scenarios of `docs/CAPACITY_PLAN.md` are run and the records of every run exist. [Detail](#m13---boot-capacity-load-test-execution). |
+| M13 | Boot capacity load test execution | Milestone | In progress | No | M5, D18, D19, D20, D21 | The scenarios of `docs/CAPACITY_PLAN.md` are run and the records of every run exist. [Detail](#m13---boot-capacity-load-test-execution). |
 | M14 | Upload on and off server setting | Milestone | Not started | Yes | M5, D21 | A server setting turns the upload on and off under a write restriction, off by default. [Detail](#m14---upload-on-and-off-server-setting). |
 | M15 | Multicast boot evaluation | Milestone | Conditional | No | none | Evaluated when support in the devices and the network is established. [Detail](#m15---multicast-boot-evaluation). |
+| G3 | Device addresses for the allowed sources | External gate | Open | No | none | The controls network owner names the record that gives the addresses of the PSC and BLM boot clients. [Detail](#g3---device-addresses-for-the-allowed-sources). |
+| M16 | Allowed sources for the production devices | Milestone | Blocked | No | G3 | The allowed-source setting holds the addresses of the PSC and BLM boot clients, a listed device downloads a published file, and an unlisted source is refused. [Detail](#m16---allowed-sources-for-the-production-devices). |
 
 ### Decisions
 
@@ -328,7 +330,7 @@ Out of scope: Executing load tests or production-device acceptance; designing or
 
 ##### Dependencies And Decisions
 
-D2. Candidate load points are proposed, not an accepted capacity requirement: 10, 30, 80, 200, 360, 400, and 500 clients. They follow the device groups of the facility layout (planned positions, not installed counts), counting PSC and BLM network hosts. The counts come from the layout data. The exact group sizes and device counts are kept in the owner's records and are not published here. The point 200 is not a device group; it narrows where a limit lies between 80 and 360. Each rack is counted once and in one group, so the groups do not overlap by construction; whether one physical device is listed in two racks was not checked.
+D2. Candidate load points are proposed, not an accepted capacity requirement: 10, 30, 80, 200, 360, 400, and 500 clients. They follow the device groups of the facility layout (planned positions, not installed counts), counting PSC and BLM network hosts. The counts come from the layout data, and the owner of that data confirmed them and the split by device type on 2026-12-14. The exact group sizes and device counts are kept in the owner's records and are not published here. The point 200 is not a device group; it narrows where a limit lies between 80 and 360. Each rack is counted once and in one group, so the groups do not overlap by construction; whether one physical device is listed in two racks was not checked.
 
 D18, D19, D20, D21. D18 to D20 set the measurement conditions and D21 the scope of the upload. Work ordering: the baseline of one client per profile comes before the load points, so that the load results can be read against the time of one client alone. Observed 2026-12-14 by reading the boot content of the two device types and the atftpd 0.8.1 source; these are repository states and source, not what a server holds, and no device or server was run. BLM: static address; four files fetched in sequence (boot script, kernel image, device tree, ramdisk), about 11 MiB in all; the root file system then comes over NFS, which is not measured here. PSC: address by DHCP after a wait of up to 10 s; three files every boot (boot script, bitstream, firmware program), about 8 MiB in all; with firmware update on, two more files (boot image and environment), about 9 MiB in all. The owner states that the firmware update is also on in the field (2026-12-14), so the plan keeps both profiles. At the end of its boot a PSC uploads a small text file of register values, named by its own address and overwritten at each boot; the script prints a warning and goes on when the upload fails. The atftpd 0.8.1 source opens the file of a write request with `fopen(..., "w")`, which creates a missing file and empties an existing one, so the atftpd program itself has no restriction to pre-created files such as the devices' own server has; the shipped service refuses writes through its systemd policy and read-only published data (M1, M7), which was not run here. Not checked: whether the files read are those deployed, and how often the firmware update is on in the field.
 
@@ -853,7 +855,7 @@ Completed 2026-12-14. Deliverables: the settings `TFTPD_MAXTHREAD`, `TFTPD_TIMEO
 Origin: dae25fe / M13
 Identity History: none
 GitHub Issue: none
-Status: Not started
+Status: In progress
 
 ##### Summary
 
@@ -874,6 +876,16 @@ Out of scope: device acceptance (M6); changing the server or the role to pass th
 ##### Dependencies And Decisions
 
 D18, D19, D20, D21 set the measurement conditions, the completion rule, the pass rule, and the scope of the upload. The runs need client hosts and a load generator that this repository does not hold; where they come from is settled in the plan of this milestone.
+
+Progress on 2026-12-15, plan steps 1 to 4, checked by running the real path from the operator host over SSH to a client host and the server:
+
+- Two client virtual machines exist on the client network of the server, provided by the test virtual machine provider, and the server virtual machine and both client machines are kept for about a week from 2026-12-15, until the load tests end.
+- The atftp 0.8.1 client that the server installs was copied to both client hosts. It needs only the C library, and its SHA-256 equals that of the server's copy.
+- Nine stand-in files (4 for BLM, 5 for PSC) are published under `loadtest/` in the published root of the server, owned by root with mode 0644. Their SHA-256 list is in the untracked `work/loadtest/` directory of the operator host, and the server copies equal it.
+- The load generator is `tests/loadgen.bash` (commit 3013f98). One client of each profile, 12 file fetches in all, ended with exit 0 and the SHA-256 of every file equal to the recorded value. Two clients on two hosts with a 1000 ms start window started 501 ms apart after the clock offsets of the client hosts (about 1.2 s and 1.5 s behind the operator host) were applied. The records of each run are in `work/loadtest/runs/`.
+- Deviation from the plan: the two client hosts were added to the allowed sources of the server with two `firewall-cmd` rich rules of the form the role writes, not by applying the whole role again, which would repeat the build and the installation. The server admits TFTP only from listed sources by design, and the clients were dropped until they were listed.
+- Not done yet: the extra IPv4 addresses of step 1, which the calibration needs and which do not survive a reboot, and the check of step 4 against the server log. The start spread above is read from the client records only.
+- Open for the calibration scenario: the atftp client has no option for its source address, so the arrangement of one client per host address needs another way to give each client its own address. This is not settled.
 
 ##### Implementation Plan
 
@@ -1014,13 +1026,135 @@ To be written after the condition is observed.
 
 None.
 
+#### G3 - Device addresses for the allowed sources
+
+Origin: dae25fe / G3
+Identity History: none
+Status: Open
+
+Condition: The controls network owner names the record from which the addresses of the TFTP boot clients are taken at configuration time, and the device types and zones that form the boot set. Only the PSC and BLM device families boot from this service; the other controller families listed in the same records are not boot clients.
+
+Responsible party: The controls network owner.
+Affected work: M16. The device counts also bear on the load points and the mixed ratio of `docs/CAPACITY_PLAN.md`, which are not blocked by this gate.
+Completion criterion: The record, the device types, and the zones are named, and the addresses of that record can be read when the allowed-source setting is configured for production.
+Observed result: Open on 2026-12-15. The candidate records are the planned addresses of the network plan, the assigned addresses of the network registry, and the DHCP reservations generated from that registry. Which of them feeds the list is not chosen. The device counts of the network records and of the facility layout data differ, and the difference is not explained. The facility layout data hold no device address.
+Closure evidence: None.
+
+#### M16 - Allowed sources for the production devices
+
+Origin: dae25fe / M16
+Identity History: none
+GitHub Issue: none
+Status: Blocked
+
+##### Summary
+
+Configure the allowed sources of the server for the production boot clients, from the record that G3 names, so that every PSC and BLM boot client is admitted and no other source is.
+
+##### Scope
+
+The values of `TFTPD_CLIENT_NETWORKS` for the production server, taken from the named record at configuration time; the application of the role with them; and the check that a listed device is served and an unlisted source is refused.
+
+Out of scope: a change to the role or to the firewall design (M7, M9); device acceptance with real devices (M6); the capacity measurement (M13), whose client hosts are listed for the test server only.
+
+##### Completion Criteria
+
+- `TFTPD_CLIENT_NETWORKS` holds the address of every boot client of the named record and no other address.
+- With the role applied, a listed source downloads a published file whole, and a source not listed is refused.
+- The list is taken from the record at configuration time, not from earlier counts, and the commit or version of the record that was read is noted.
+
+##### Dependencies And Decisions
+
+Depends on G3. Resume as Not started when G3 is Complete. The list names single addresses. A subnet is listed only when the owner accepts that it also admits the other devices on that network, which is a security decision of the owner.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+To be written after G3 is Complete.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Compare the configured sources with the named record at the version read. | The configured server and the record | Every boot client address of the record is in the list, and no other address is. |
+| T2 | Integration | Apply the role, download a published file from a listed source, and send the request from an unlisted source. | Rocky 8.10 virtual machines with firewalld and SELinux active, as in the host acceptance | The listed source receives the file byte for byte, and the unlisted source is refused. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | Not run | The configured server and the record | Pending | Requires G3. |
+| T2 | Not run | Rocky 8.10 virtual machines with firewalld and SELinux active | Pending | Requires G3. |
+
+##### Closure Evidence
+
+None.
+
 ## Backlog
 
 ### Work
 
 | ID | Work unit | Type | Status | Ready | Deps | Done when / Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
+| M17 | Many-client U-Boot emulation as a load generator | Milestone | Deferred | No | none | A trial shows that U-Boot clients, each with its own source address, run in the hundreds on one host and fetch files with the U-Boot TFTP command. [Detail](#m17---many-client-u-boot-emulation-as-a-load-generator). |
 
 ### Backlog Details
 
-No unassigned work.
+#### M17 - Many-client U-Boot emulation as a load generator
+
+Origin: dae25fe / M17
+Identity History: none
+GitHub Issue: none
+Status: Deferred
+
+##### Summary
+
+Find out whether lightweight emulated devices that run U-Boot can fetch files with the U-Boot TFTP command in the hundreds on one host, so that the server could be loaded with the client code of the devices instead of the atftp client.
+
+##### Scope
+
+A small trial of the U-Boot sandbox build (U-Boot as a Linux process) with one network namespace and one source address per client, and the reading of memory per process, distinct source addresses seen by the server, completed transfers, the slowest client time, and host CPU use at 10, 100, and 500 clients.
+
+Out of scope: the capacity measurement with the atftp client (M13); device acceptance with real devices (M6); replacing the load generator of M13.
+
+##### Completion Criteria
+
+- One sandbox client, started in its own network namespace, downloads a published file and the SHA-256 equals the recorded value, with its own source address in the server log.
+- The memory per process, the completed transfers, the distinct source addresses, the slowest client time, and the host CPU use are recorded at 10, 100, and 500 clients, with the statement whether the trial scales.
+
+##### Dependencies And Decisions
+
+Decision 2026-12-15: the capacity measurement continues with the atftp client on virtual machines as planned in M5 and M13; this work is recorded only and is not started. The differences between the atftp client and the device client are covered by M6.
+
+Findings of a desk study on 2026-12-15, read from public sources and not measured: the sandbox build uses the same U-Boot TFTP code as a board (https://raw.githubusercontent.com/u-boot/u-boot/master/net/tftp.c); its raw-socket Ethernet driver needs root or the `CAP_NET_RAW` capability (https://docs.u-boot.org/en/latest/arch/sandbox/sandbox.html); a network namespace with a veth pair per client is the likely way to give each client its own source address, and creating namespaces needs root, which this host lacks; the built-in sandbox network driver only answers ARP and ping and cannot load a real server; QEMU microvm needs a rebuilt U-Boot and a process of about 100 to 300 MB per client (estimate); Renode runs in virtual time and has no documented way to reach hundreds of clients. Not confirmed: that a sandbox build runs without a console, which TFTP implementation the build uses, and the memory of one instance.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+To be written when the work leaves the deferred state.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run one sandbox client in its own network namespace against the server and compare the file with its recorded SHA-256. | A host where namespaces can be created, and the server | The file is whole and the server log shows the client's own source address. |
+| T2 | Integration | Repeat at 10, 100, and 500 clients released together, and read the memory per process, distinct source addresses, completed transfers, slowest time, and host CPU use. | Same | The numbers show whether the trial scales to 500 clients. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | Not run | A host where namespaces can be created, and the server | Pending | The work is deferred. |
+| T2 | Not run | Same | Pending | The work is deferred. |
+
+##### Closure Evidence
+
+None.

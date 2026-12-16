@@ -32,7 +32,6 @@ At the end of its boot a PSC uploads a small text file of register values, named
 
 The device mix is mostly PSC with a few BLM. A mixed load at N clients has about 5 percent BLM rounded to a whole client and at least 1, for example 20 BLM among 400 clients, and the other clients are PSC with the firmware update on, the heavier case. The exact device counts are kept in the owner's records.
 
-
 ### Client options
 
 The block size is 1468, as observed for the U-Boot client in the QEMU test. Every other option is the default of the atftp client used as load generator and is recorded per run.
