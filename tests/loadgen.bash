@@ -447,7 +447,7 @@ function launch_cleanup {
 }
 
 function launch_mode {
-    local count base extra i n first=0 target remote start_ms t0 t1 remote_ms offset failed=0 stopped_capture=''
+    local count base extra i n first=0 target remote start_ms t0 t1 remote_ms offset failed=0
     local -a offsets=() pids=()
     check_common
     check_safe 'the script name' "$(basename -- "$0")"
@@ -530,14 +530,15 @@ ${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE}" &
         failed=1
     fi
     # tcpdump still holds packets the kernel received at the end of the load, so it gets time to read
-    # them before it is stopped, and the capture is complete only when the process has ended.
-    sleep 3
-    stopped_capture=$CAPTURE_PID
-    if sampler_stop "${SERVER_SSH:-none}" "$CAPTURE_PID"; then
-        CAPTURE_PID=''
-        capture_wait "${SERVER_SSH:-none}" "$stopped_capture" || failed=1
-    else
-        failed=1
+    # them before it is stopped, and the capture is complete only when the process has ended. The
+    # process id is kept when the stop or the wait fails, so the cleanup tries to stop it again.
+    if [[ -n $CAPTURE_PID ]]; then
+        sleep 3
+        if sampler_stop "$SERVER_SSH" "$CAPTURE_PID" && capture_wait "$SERVER_SSH" "$CAPTURE_PID"; then
+            CAPTURE_PID=''
+        else
+            failed=1
+        fi
     fi
     for (( i = 0; i < count; i++ )); do
         if [[ -n $NETNS_BASE ]]; then
