@@ -337,9 +337,10 @@ function run_client_mode {
 # interface named by --parent.
 function sample_mode {
     local user nice system idle iowait irq softirq steal available pid threads name rx tx rest rx_bytes tx_bytes
-    local -a tasks
+    local rcvbuf k
+    local -a tasks fields header
     [[ -n $OUT ]] || { usage >&2; fail '--out is required'; }
-    printf 'epoch_ms\tcpu_total\tcpu_idle\tmem_available_kb\tatftpd_threads\trx_bytes\ttx_bytes\n' > "$OUT"
+    printf 'epoch_ms\tcpu_total\tcpu_idle\tmem_available_kb\tatftpd_threads\trx_bytes\ttx_bytes\tudp_rcvbuf_errors\n' > "$OUT"
     while true; do
         read -r _ user nice system idle iowait irq softirq steal _ < /proc/stat
         available=0
@@ -362,8 +363,26 @@ function sample_mode {
                 tx=$tx_bytes
             fi
         done < /proc/net/dev
-        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(now_ms)" \
-            $(( user + nice + system + idle + iowait + irq + softirq + steal )) "$idle" "$available" "$threads" "$rx" "$tx" >> "$OUT"
+        rcvbuf=0
+        header=()
+        while read -r -a fields; do
+            if [[ ${fields[0]:-} != Udp: ]]; then
+                continue
+            fi
+            if (( ${#header[@]} == 0 )); then
+                header=("${fields[@]}")
+                continue
+            fi
+            for k in "${!header[@]}"; do
+                if [[ ${header[k]} == RcvbufErrors ]]; then
+                    rcvbuf=${fields[k]}
+                fi
+            done
+            header=()
+        done < /proc/net/snmp
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(now_ms)" \
+            $(( user + nice + system + idle + iowait + irq + softirq + steal )) "$idle" "$available" "$threads" "$rx" "$tx" \
+            "$rcvbuf" >> "$OUT"
         sleep 1
     done
 }
@@ -384,9 +403,15 @@ function sampler_start {
 # Starts a packet capture of the UDP traffic (the first 96 bytes of each packet) in a remote directory
 # and prints its process id. The statistics of tcpdump, which tell how many packets it missed, go to
 # capture.txt when the process is stopped.
+function capture_wait {
+    local target=$1 pid=$2
+    [[ $pid =~ ^[0-9]+$ ]] || return 0
+    remote_run "$target" "for i in \$(seq 1 60); do kill -0 $pid 2> /dev/null || exit 0; sleep 0.5; done; exit 1"
+}
+
 function capture_start {
     local target=$1 dir=$2
-    remote_run "$target" "cd $dir; nohup sudo -n tcpdump -i $PARENT -s 96 -B 65536 -nn -w capture.pcap udp \
+    remote_run "$target" "cd $dir; nohup sudo -n tcpdump -i $PARENT -s 96 -B 65536 --immediate-mode -nn -w capture.pcap udp \
 > /dev/null 2> capture.txt < /dev/null & echo \$!"
 }
 
@@ -422,7 +447,7 @@ function launch_cleanup {
 }
 
 function launch_mode {
-    local count base extra i n first=0 target remote start_ms t0 t1 remote_ms offset failed=0
+    local count base extra i n first=0 target remote start_ms t0 t1 remote_ms offset failed=0 stopped_capture=''
     local -a offsets=() pids=()
     check_common
     check_safe 'the script name' "$(basename -- "$0")"
@@ -504,12 +529,16 @@ ${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE}" &
     else
         failed=1
     fi
+    # tcpdump still holds packets the kernel received at the end of the load, so it gets time to read
+    # them before it is stopped, and the capture is complete only when the process has ended.
+    sleep 3
+    stopped_capture=$CAPTURE_PID
     if sampler_stop "${SERVER_SSH:-none}" "$CAPTURE_PID"; then
         CAPTURE_PID=''
+        capture_wait "${SERVER_SSH:-none}" "$stopped_capture" || failed=1
     else
         failed=1
     fi
-    sleep 2
     for (( i = 0; i < count; i++ )); do
         if [[ -n $NETNS_BASE ]]; then
             if remote_run "${HOSTS[i]}" "cd ${REMOTE_DIRS[i]} && bash ./$(basename -- "$0") ns-down --clients ${COUNTS[i]} \
