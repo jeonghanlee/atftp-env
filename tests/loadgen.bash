@@ -16,8 +16,8 @@ declare -A EXPECTED=()
 declare SERVER='' PORT=69 PROFILE='' CLIENTS='' RUN='' OUT='' EXPECTED_FILE=''
 declare CLIENT=$DEFAULT_CLIENT BLKSIZE=1468 TFTP_TIMEOUT=5 WINDOW_MS=0 LEAD_S=20
 declare HOST_NAME='' START_MS='' FIRST_INDEX=0 TOTAL='' RECORDS='' WORKDIR=''
-declare NETNS_BASE='' NETNS_PREFIX=24 NETNS_MODE=each PARENT=eth0 USER_NAME='' SERVER_SSH=''
-declare -a HOSTS=()
+declare NETNS_BASE='' NETNS_PREFIX=24 NETNS_MODE=each NETNS_SLOT=0 PARENT=eth0 USER_NAME='' SERVER_SSH=''
+declare -a HOSTS=() ARGS=()
 
 function fail {
     printf '[FAIL] %s\n' "$*" >&2
@@ -38,11 +38,15 @@ Usage:
   loadgen.bash ns-up --clients N --first-index N --netns-base ADDRESS [--netns-prefix LEN] \
       [--netns-mode each|shared] [--parent INTERFACE]
   loadgen.bash ns-down --clients N --first-index N [--netns-mode each|shared]
+  loadgen.bash sample --out FILE [--parent INTERFACE]
 
-Profiles: blm, psc-off, psc-on. Times are Unix epoch milliseconds.
+Profiles: blm, psc-off, psc-on, and mixed (every 20th client is a BLM, the others are psc-on).
+Launch also records one sample file per client host and, with --server-ssh, for the server.
+Times are Unix epoch milliseconds.
 With --netns-base and the mode each, client number I runs in its own network namespace lgI with the
-address ADDRESS + I, so the server sees one source address per client. With the mode shared, every
-client of a host runs in one namespace with one address. The ns modes need sudo.
+address ADDRESS + I, so the server sees one source address per client; the subnet must hold that many
+addresses. With the mode shared, every client of a host runs in one namespace with the address
+ADDRESS + the host slot (--netns-slot, set by launch to the position of the host). The ns modes need sudo.
 EOF
 }
 
@@ -80,6 +84,7 @@ function parse_options {
             --netns-base) NETNS_BASE=$2 ;;
             --netns-prefix) NETNS_PREFIX=$2 ;;
             --netns-mode) NETNS_MODE=$2 ;;
+            --netns-slot) NETNS_SLOT=$2 ;;
             --server-ssh) SERVER_SSH=$2 ;;
             --parent) PARENT=$2 ;;
             --host) HOSTS+=("$2") ;;
@@ -92,7 +97,7 @@ function parse_options {
 function check_common {
     [[ -n $SERVER && -n $PROFILE && -n $CLIENTS && -n $RUN && -n $OUT && -n $EXPECTED_FILE ]] ||
         { usage >&2; fail 'Required arguments are missing'; }
-    [[ -n ${PROFILES[$PROFILE]:-} ]] || fail "Unknown profile: $PROFILE"
+    [[ $PROFILE == mixed || -n ${PROFILES[$PROFILE]:-} ]] || fail "Unknown profile: $PROFILE"
     [[ $RUN =~ ^[A-Za-z0-9._-]+$ ]] || fail 'The run name may hold only letters, digits, dot, underscore, hyphen'
     [[ $SERVER =~ ^[A-Za-z0-9._@:-]+$ ]] || fail 'The server name holds an unexpected character'
     require_number --clients "$CLIENTS" 1
@@ -144,9 +149,14 @@ function ns_up_mode {
     if [[ $NETNS_MODE == shared ]]; then
         total=1
     fi
+    require_number --netns-slot "$NETNS_SLOT" 0
     for (( i = 0; i < total; i++ )); do
         index=$(( FIRST_INDEX + i ))
-        address=$(int_to_ip $(( base + index )))
+        if [[ $NETNS_MODE == shared ]]; then
+            address=$(int_to_ip $(( base + NETNS_SLOT )))
+        else
+            address=$(int_to_ip $(( base + index )))
+        fi
         sudo -n ip netns add "lg$index"
         sudo -n ip link add "lgv$index" link "$PARENT" type ipvlan mode l2
         sudo -n ip link set "lgv$index" netns "lg$index"
@@ -154,8 +164,7 @@ function ns_up_mode {
         sudo -n ip netns exec "lg$index" ip link set "lgv$index" up
         sudo -n ip netns exec "lg$index" ip link set lo up
     done
-    printf '[DONE] %s namespaces from lg%s with the addresses from %s (%s)\n' "$total" "$FIRST_INDEX" \
-        "$(int_to_ip $(( base + FIRST_INDEX )))" "$NETNS_MODE"
+    printf '[DONE] %s namespaces from lg%s, last address %s (%s)\n' "$total" "$FIRST_INDEX" "$address" "$NETNS_MODE"
 }
 
 function ns_down_mode {
@@ -192,15 +201,26 @@ function sleep_until {
     fi
 }
 
+# The mixed profile makes every 20th client a BLM and the others PSC with the firmware update on,
+# which is about 5 percent BLM and at least one BLM among the first 20 clients.
+function profile_of {
+    local index=$1
+    if [[ $PROFILE != mixed ]]; then
+        printf '%s' "$PROFILE"
+    elif (( index % 20 == 0 )); then
+        printf 'blm'
+    else
+        printf 'psc-on'
+    fi
+}
+
 function fetch_profile {
-    local index=$1 offset=$2 recv rel start end status digest match note output space=$1
+    local index=$1 offset=$2 recv rel start end status digest match note output space=$1 profile
     local -a files wrap=()
-    read -ra files <<< "${PROFILES[$PROFILE]}"
+    profile=$(profile_of "$index")
+    read -ra files <<< "${PROFILES[$profile]}"
     recv="$WORKDIR/recv-$index"
-    if [[ -n $NETNS_BASE ]]; then
-        if [[ $NETNS_MODE == shared ]]; then
-            space=$FIRST_INDEX
-        fi
+    if [[ -n $NETNS_BASE && $NETNS_MODE == each ]]; then
         wrap=(sudo -n ip netns exec "lg$space" sudo -n -u "$USER_NAME")
     fi
     sleep_until $(( START_MS + offset ))
@@ -236,6 +256,12 @@ function run_client_mode {
     require_number --total "$TOTAL" 1
     require_number --first-index "$FIRST_INDEX" 0
     [[ -x $CLIENT ]] || fail "Cannot execute client: $CLIENT"
+    # In the shared mode every client of the host uses one namespace, so this script enters it once
+    # and runs again from there, as the user, instead of entering it for every transfer.
+    if [[ -n $NETNS_BASE && $NETNS_MODE == shared && -z ${LOADGEN_IN_NS:-} ]]; then
+        exec sudo -n ip netns exec "lg$FIRST_INDEX" sudo -n -u "$(id -un)" env LOADGEN_IN_NS=1 \
+            bash "$0" client "${ARGS[@]}"
+    fi
     mkdir -p -- "$OUT"
     WORKDIR=$(mktemp -d "$OUT/work.XXXXXX")
     RECORDS="$OUT/$RUN.clients.tsv"
@@ -252,15 +278,65 @@ function run_client_mode {
     rmdir -- "$WORKDIR"
 }
 
+# Writes one line per second to the file named by --out until it is killed: the time, the CPU
+# jiffies in total and idle, the available memory, the threads of atftpd, and the bytes of the
+# interface named by --parent.
+function sample_mode {
+    local user nice system idle iowait irq softirq steal available pid threads name rx tx rest rx_bytes tx_bytes
+    local -a tasks
+    [[ -n $OUT ]] || { usage >&2; fail '--out is required'; }
+    printf 'epoch_ms\tcpu_total\tcpu_idle\tmem_available_kb\tatftpd_threads\trx_bytes\ttx_bytes\n' > "$OUT"
+    while true; do
+        read -r _ user nice system idle iowait irq softirq steal _ < /proc/stat
+        available=0
+        while read -r name rest; do
+            if [[ $name == MemAvailable: ]]; then
+                available=${rest%% *}
+            fi
+        done < /proc/meminfo
+        threads=0
+        pid=$(pgrep -o -x atftpd || true)
+        if [[ -n $pid && -d /proc/$pid/task ]]; then
+            tasks=("/proc/$pid/task"/*)
+            threads=${#tasks[@]}
+        fi
+        rx=0
+        tx=0
+        while read -r name rx_bytes _ _ _ _ _ _ _ tx_bytes _; do
+            if [[ $name == "$PARENT:" ]]; then
+                rx=$rx_bytes
+                tx=$tx_bytes
+            fi
+        done < /proc/net/dev
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(now_ms)" \
+            $(( user + nice + system + idle + iowait + irq + softirq + steal )) "$idle" "$available" "$threads" "$rx" "$tx" >> "$OUT"
+        sleep 1
+    done
+}
+
 function remote_run {
     local target=$1
     shift
     ssh -o BatchMode=yes -o ConnectTimeout=10 -- "$target" "$@"
 }
 
+# Starts the sampler in a remote directory that already holds this script and prints its process id.
+function sampler_start {
+    local target=$1 dir=$2
+    remote_run "$target" "cd $dir; nohup bash ./$(basename -- "$0") sample --out samples.tsv --parent $PARENT \
+> /dev/null 2>&1 < /dev/null & echo \$!"
+}
+
+function sampler_stop {
+    local target=$1 pid=$2
+    [[ $pid =~ ^[0-9]+$ ]] || return 0
+    remote_run "$target" "kill $pid" > /dev/null 2>&1 || true
+}
+
 function launch_mode {
     local count base extra i n first=0 target remote start_ms t0 t1 remote_ms offset failed=0
-    local -a remote_dirs=() offsets=() pids=() counts=() firsts=()
+    local server_dir='' server_pid=''
+    local -a remote_dirs=() offsets=() pids=() counts=() firsts=() sample_pids=()
     check_common
     (( ${#HOSTS[@]} > 0 )) || fail 'At least one --host is required'
     require_number --lead-s "$LEAD_S" 1
@@ -290,11 +366,19 @@ function launch_mode {
         if [[ -n $NETNS_BASE ]]; then
             remote_run "$target" "cd $remote && bash ./$(basename -- "$0") ns-up --clients ${counts[i]} \
 --first-index ${firsts[i]} --netns-base $NETNS_BASE --netns-prefix $NETNS_PREFIX --netns-mode $NETNS_MODE \
---parent $PARENT" > /dev/null \
+--netns-slot $i --parent $PARENT" > /dev/null \
                 || fail "Namespace setup failed on $target"
         fi
     done
     start_ms=$(( $(now_ms) + LEAD_S * 1000 ))
+    for (( i = 0; i < count; i++ )); do
+        sample_pids+=("$(sampler_start "${HOSTS[i]}" "${remote_dirs[i]}")")
+    done
+    if [[ -n $SERVER_SSH ]]; then
+        server_dir=$(remote_run "$SERVER_SSH" mktemp -d /var/tmp/loadgen-sample.XXXXXX)
+        scp -q -o BatchMode=yes -- "$0" "$SERVER_SSH:$server_dir/"
+        server_pid=$(sampler_start "$SERVER_SSH" "$server_dir")
+    fi
     for (( i = 0; i < count; i++ )); do
         target=${HOSTS[i]}
         remote=${remote_dirs[i]}
@@ -309,17 +393,24 @@ ${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE}" &
         wait "${pids[i]}" || { printf '[FAIL] Client mode failed on %s\n' "${HOSTS[i]}" >&2; failed=1; }
     done
     for (( i = 0; i < count; i++ )); do
+        sampler_stop "${HOSTS[i]}" "${sample_pids[i]}"
+    done
+    sampler_stop "${SERVER_SSH:-none}" "$server_pid"
+    for (( i = 0; i < count; i++ )); do
         if [[ -n $NETNS_BASE ]]; then
             remote_run "${HOSTS[i]}" "cd ${remote_dirs[i]} && bash ./$(basename -- "$0") ns-down --clients ${counts[i]} \
 --first-index ${firsts[i]} --netns-mode $NETNS_MODE" > /dev/null || failed=1
         fi
         (( failed == 0 )) || continue
         scp -q -o BatchMode=yes -- "${HOSTS[i]}:${remote_dirs[i]}/$RUN.clients.tsv" "$OUT/$RUN.host$i.clients.tsv"
+        scp -q -o BatchMode=yes -- "${HOSTS[i]}:${remote_dirs[i]}/samples.tsv" "$OUT/$RUN.host$i.samples.tsv" || failed=1
         remote_run "${HOSTS[i]}" "rm -rf -- ${remote_dirs[i]}"
     done
     if [[ -n $SERVER_SSH ]]; then
         remote_run "$SERVER_SSH" "sudo journalctl -u atftpd.service --since @$(( start_ms / 1000 - 5 )) \
 --until @$(( $(now_ms) / 1000 + 2 )) --no-pager" > "$OUT/$RUN.server.log" || failed=1
+        scp -q -o BatchMode=yes -- "$SERVER_SSH:$server_dir/samples.tsv" "$OUT/$RUN.server.samples.tsv" || failed=1
+        remote_run "$SERVER_SSH" "rm -rf -- $server_dir"
     fi
     (( failed == 0 )) || fail 'The run failed; the remote work directories are kept for inspection'
     {
@@ -336,15 +427,17 @@ function main {
     local mode=${1:-}
     case "$mode" in
         -h|--help|'') usage; return ;;
-        client|launch|ns-up|ns-down) shift ;;
+        client|launch|ns-up|ns-down|sample) shift ;;
         *) fail "Unknown mode: $mode" ;;
     esac
+    ARGS=("$@")
     parse_options "$@"
     case "$mode" in
         client) run_client_mode ;;
         launch) launch_mode ;;
         ns-up) ns_up_mode ;;
         ns-down) ns_down_mode ;;
+        sample) sample_mode ;;
     esac
 }
 
