@@ -17,7 +17,7 @@ declare SERVER='' PORT=69 PROFILE='' CLIENTS='' RUN='' OUT='' EXPECTED_FILE=''
 declare CLIENT=$DEFAULT_CLIENT BLKSIZE=1468 TFTP_TIMEOUT=5 WINDOW_MS=0 LEAD_S=20
 declare HOST_NAME='' START_MS='' FIRST_INDEX=0 TOTAL='' RECORDS='' WORKDIR=''
 declare NETNS_BASE='' NETNS_PREFIX=24 NETNS_MODE=each NETNS_SLOT=0 PARENT=eth0 USER_NAME='' SERVER_SSH=''
-declare SERVER_DIR='' SERVER_PID=''
+declare SERVER_DIR='' SERVER_PID='' CAPTURE='' CAPTURE_PID=''
 declare -a HOSTS=() ARGS=() REMOTE_DIRS=() COUNTS=() FIRSTS=() SAMPLE_PIDS=() NS_DOWN_DONE=()
 
 function fail {
@@ -35,7 +35,7 @@ Usage:
       --clients N --run RUN --out DIR --expected FILE [--lead-s SEC] [--window-ms MS] \
       [--port PORT] [--client PATH] [--blksize N] [--tftp-timeout SEC] \
       [--netns-base ADDRESS] [--netns-prefix LEN] [--netns-mode each|shared] [--parent INTERFACE] \
-      [--server-ssh USER@HOST]
+      [--server-ssh USER@HOST] [--capture yes]
   loadgen.bash ns-up --clients N --first-index N --netns-base ADDRESS [--netns-prefix LEN] \
       [--netns-mode each|shared] [--parent INTERFACE]
   loadgen.bash ns-down --clients N --first-index N [--netns-mode each|shared]
@@ -87,6 +87,7 @@ function parse_options {
             --netns-mode) NETNS_MODE=$2 ;;
             --netns-slot) NETNS_SLOT=$2 ;;
             --server-ssh) SERVER_SSH=$2 ;;
+            --capture) CAPTURE=$2 ;;
             --parent) PARENT=$2 ;;
             --host) HOSTS+=("$2") ;;
             *) fail "Unknown argument: $option" ;;
@@ -380,6 +381,15 @@ function sampler_start {
 > /dev/null 2>&1 < /dev/null & echo \$!"
 }
 
+# Starts a packet capture of the UDP traffic (the first 96 bytes of each packet) in a remote directory
+# and prints its process id. The statistics of tcpdump, which tell how many packets it missed, go to
+# capture.txt when the process is stopped.
+function capture_start {
+    local target=$1 dir=$2
+    remote_run "$target" "cd $dir; nohup sudo -n tcpdump -i $PARENT -s 96 -B 65536 -nn -w capture.pcap udp \
+> /dev/null 2> capture.txt < /dev/null & echo \$!"
+}
+
 # Returns success when there was nothing to stop or the sampler was stopped, so the caller clears the
 # process id only then and a failed stop is tried again by the cleanup.
 function sampler_stop {
@@ -406,6 +416,9 @@ function launch_cleanup {
     if [[ -n $SERVER_SSH ]] && sampler_stop "$SERVER_SSH" "$SERVER_PID"; then
         SERVER_PID=''
     fi
+    if [[ -n $SERVER_SSH ]] && sampler_stop "$SERVER_SSH" "$CAPTURE_PID"; then
+        CAPTURE_PID=''
+    fi
 }
 
 function launch_mode {
@@ -413,6 +426,12 @@ function launch_mode {
     local -a offsets=() pids=()
     check_common
     check_safe 'the script name' "$(basename -- "$0")"
+    if [[ -n $CAPTURE && $CAPTURE != yes ]]; then
+        fail '--capture takes the value yes'
+    fi
+    if [[ $CAPTURE == yes && -z $SERVER_SSH ]]; then
+        fail '--capture needs --server-ssh'
+    fi
     (( ${#HOSTS[@]} > 0 )) || fail 'At least one --host is required'
     require_number --lead-s "$LEAD_S" 1
     trap launch_cleanup EXIT
@@ -454,6 +473,10 @@ function launch_mode {
         SERVER_DIR=$(remote_run "$SERVER_SSH" mktemp -d /var/tmp/loadgen-sample.XXXXXX)
         scp -q -o BatchMode=yes -- "$0" "$SERVER_SSH:$SERVER_DIR/"
         SERVER_PID=$(sampler_start "$SERVER_SSH" "$SERVER_DIR")
+        if [[ $CAPTURE == yes ]]; then
+            CAPTURE_PID=$(capture_start "$SERVER_SSH" "$SERVER_DIR")
+            sleep 1
+        fi
     fi
     (( $(now_ms) + 2000 < start_ms )) || fail 'The setup took longer than the lead time; use a larger --lead-s'
     for (( i = 0; i < count; i++ )); do
@@ -481,6 +504,12 @@ ${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE}" &
     else
         failed=1
     fi
+    if sampler_stop "${SERVER_SSH:-none}" "$CAPTURE_PID"; then
+        CAPTURE_PID=''
+    else
+        failed=1
+    fi
+    sleep 2
     for (( i = 0; i < count; i++ )); do
         if [[ -n $NETNS_BASE ]]; then
             if remote_run "${HOSTS[i]}" "cd ${REMOTE_DIRS[i]} && bash ./$(basename -- "$0") ns-down --clients ${COUNTS[i]} \
@@ -499,6 +528,10 @@ ${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE}" &
         remote_run "$SERVER_SSH" "sudo journalctl -u atftpd.service --since @$(( start_ms / 1000 - 5 )) \
 --until @$(( $(now_ms) / 1000 + 2 )) --no-pager" > "$OUT/$RUN.server.log" || failed=1
         scp -q -o BatchMode=yes -- "$SERVER_SSH:$SERVER_DIR/samples.tsv" "$OUT/$RUN.server.samples.tsv" || failed=1
+        if [[ $CAPTURE == yes ]]; then
+            scp -q -o BatchMode=yes -- "$SERVER_SSH:$SERVER_DIR/capture.pcap" "$OUT/$RUN.server.pcap" || failed=1
+            scp -q -o BatchMode=yes -- "$SERVER_SSH:$SERVER_DIR/capture.txt" "$OUT/$RUN.server.capture.txt" || failed=1
+        fi
         remote_run "$SERVER_SSH" "rm -rf -- $SERVER_DIR"
     fi
     (( failed == 0 )) || fail 'The run failed; the remote work directories are kept for inspection'
