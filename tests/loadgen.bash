@@ -17,7 +17,8 @@ declare SERVER='' PORT=69 PROFILE='' CLIENTS='' RUN='' OUT='' EXPECTED_FILE=''
 declare CLIENT=$DEFAULT_CLIENT BLKSIZE=1468 TFTP_TIMEOUT=5 WINDOW_MS=0 LEAD_S=20
 declare HOST_NAME='' START_MS='' FIRST_INDEX=0 TOTAL='' RECORDS='' WORKDIR=''
 declare NETNS_BASE='' NETNS_PREFIX=24 NETNS_MODE=each NETNS_SLOT=0 PARENT=eth0 USER_NAME='' SERVER_SSH=''
-declare -a HOSTS=() ARGS=()
+declare SERVER_DIR='' SERVER_PID=''
+declare -a HOSTS=() ARGS=() REMOTE_DIRS=() COUNTS=() FIRSTS=() SAMPLE_PIDS=() NS_DOWN_DONE=()
 
 function fail {
     printf '[FAIL] %s\n' "$*" >&2
@@ -94,6 +95,18 @@ function parse_options {
     done
 }
 
+# A number typed with leading zeros, such as 010, is read as decimal everywhere: the checks use the
+# base 10 prefix, but plain arithmetic and names built from the value would read it as octal or keep
+# the zeros.
+function normalize_numbers {
+    local name
+    for name in PORT CLIENTS BLKSIZE TFTP_TIMEOUT WINDOW_MS LEAD_S FIRST_INDEX NETNS_PREFIX NETNS_SLOT TOTAL START_MS; do
+        if [[ ${!name} =~ ^[0-9]{1,15}$ ]]; then
+            printf -v "$name" '%d' "$(( 10#${!name} ))"
+        fi
+    done
+}
+
 function check_common {
     [[ -n $SERVER && -n $PROFILE && -n $CLIENTS && -n $RUN && -n $OUT && -n $EXPECTED_FILE ]] ||
         { usage >&2; fail 'Required arguments are missing'; }
@@ -106,6 +119,10 @@ function check_common {
     require_number --tftp-timeout "$TFTP_TIMEOUT" 1
     require_number --window-ms "$WINDOW_MS" 0
     [[ -f $EXPECTED_FILE && -r $EXPECTED_FILE ]] || fail "Cannot read expected file: $EXPECTED_FILE"
+    check_safe --client "$CLIENT"
+    check_safe --expected "$(basename -- "$EXPECTED_FILE")"
+    check_safe --parent "$PARENT"
+    [[ $PARENT =~ ^.{1,15}$ ]] || fail '--parent is longer than an interface name'
     if [[ -n $NETNS_BASE ]]; then
         check_netns
     fi
@@ -114,10 +131,9 @@ function check_common {
 function ip_to_int {
     local octet value=0
     local -a octets
+    [[ $1 =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || fail "Not an IPv4 address: $1"
     IFS=. read -ra octets <<< "$1"
-    (( ${#octets[@]} == 4 )) || fail "Not an IPv4 address: $1"
     for octet in "${octets[@]}"; do
-        [[ $octet =~ ^[0-9]{1,3}$ ]] || fail "Not an IPv4 address: $1"
         (( 10#$octet <= 255 )) || fail "Not an IPv4 address: $1"
         value=$(( value * 256 + 10#$octet ))
     done
@@ -134,7 +150,23 @@ function check_netns {
     require_number --netns-prefix "$NETNS_PREFIX" 8
     (( 10#$NETNS_PREFIX <= 30 )) || fail '--netns-prefix must be at most 30'
     [[ $NETNS_MODE == each || $NETNS_MODE == shared ]] || fail '--netns-mode must be each or shared'
-    [[ $PARENT =~ ^[A-Za-z0-9._-]{1,15}$ ]] || fail '--parent holds an unexpected character'
+}
+
+# Stops when an address leaves the subnet of the base address or is the broadcast address.
+function check_in_subnet {
+    local base=$1 address=$2 host_bits=$(( 32 - 10#$NETNS_PREFIX ))
+    if (( (address >> host_bits) != (base >> host_bits) )); then
+        fail "The address $(int_to_ip "$address") is outside the subnet of $NETNS_BASE/$NETNS_PREFIX"
+    fi
+    if (( (address & ((1 << host_bits) - 1)) == (1 << host_bits) - 1 )); then
+        fail "The address $(int_to_ip "$address") is the broadcast address of $NETNS_BASE/$NETNS_PREFIX"
+    fi
+}
+
+# Values that go into remote command lines may hold only these characters.
+function check_safe {
+    local name=$1 value=$2
+    [[ $value =~ ^[A-Za-z0-9._+/-]+$ ]] || fail "$name holds a character that is not allowed: $value"
 }
 
 # One namespace per client, with one ipvlan interface of the parent holding the client address.
@@ -150,6 +182,15 @@ function ns_up_mode {
         total=1
     fi
     require_number --netns-slot "$NETNS_SLOT" 0
+    # Every address is checked before anything is created.
+    for (( i = 0; i < total; i++ )); do
+        index=$(( FIRST_INDEX + i ))
+        if [[ $NETNS_MODE == shared ]]; then
+            check_in_subnet "$base" $(( base + NETNS_SLOT ))
+        else
+            check_in_subnet "$base" $(( base + index ))
+        fi
+    done
     for (( i = 0; i < total; i++ )); do
         index=$(( FIRST_INDEX + i ))
         if [[ $NETNS_MODE == shared ]]; then
@@ -248,7 +289,8 @@ function fetch_profile {
 }
 
 function run_client_mode {
-    local i index offset
+    local i index offset pid rows expected_rows=0 failed=0
+    local -a client_pids=() planned
     check_common
     [[ -n $START_MS ]] || fail '--start-ms is required'
     require_number --start-ms "$START_MS" 0
@@ -273,8 +315,19 @@ function run_client_mode {
         index=$(( FIRST_INDEX + i ))
         offset=$(( index * WINDOW_MS / TOTAL ))
         fetch_profile "$index" "$offset" &
+        client_pids+=("$!")
+        read -ra planned <<< "${PROFILES[$(profile_of "$index")]}"
+        expected_rows=$(( expected_rows + ${#planned[@]} ))
     done
-    wait
+    for pid in "${client_pids[@]}"; do
+        wait "$pid" || failed=1
+    done
+    rows=$(( $(wc -l < "$RECORDS") - 1 ))
+    if (( failed != 0 || rows != expected_rows )); then
+        printf '[FAIL] A client process ended abnormally or the records hold %s rows instead of %s\n' \
+            "$rows" "$expected_rows" >&2
+        exit 1
+    fi
     rmdir -- "$WORKDIR"
 }
 
@@ -327,19 +380,42 @@ function sampler_start {
 > /dev/null 2>&1 < /dev/null & echo \$!"
 }
 
+# Returns success when there was nothing to stop or the sampler was stopped, so the caller clears the
+# process id only then and a failed stop is tried again by the cleanup.
 function sampler_stop {
     local target=$1 pid=$2
     [[ $pid =~ ^[0-9]+$ ]] || return 0
-    remote_run "$target" "kill $pid" > /dev/null 2>&1 || true
+    remote_run "$target" "kill $pid" > /dev/null 2>&1
+}
+
+# Runs when launch ends for any reason. It removes the namespaces and stops the samplers that this
+# launch started on the client hosts and the server, and does nothing after the normal teardown.
+function launch_cleanup {
+    local i
+    for (( i = 0; i < ${#HOSTS[@]}; i++ )); do
+        if [[ -n $NETNS_BASE && -n ${REMOTE_DIRS[i]:-} && ${NS_DOWN_DONE[i]:-0} != 1 ]]; then
+            if remote_run "${HOSTS[i]}" "cd ${REMOTE_DIRS[i]} && bash ./$(basename -- "$0") ns-down \
+--clients ${COUNTS[i]} --first-index ${FIRSTS[i]} --netns-mode $NETNS_MODE" > /dev/null 2>&1; then
+                NS_DOWN_DONE[i]=1
+            fi
+        fi
+        if sampler_stop "${HOSTS[i]}" "${SAMPLE_PIDS[i]:-}"; then
+            SAMPLE_PIDS[i]=''
+        fi
+    done
+    if [[ -n $SERVER_SSH ]] && sampler_stop "$SERVER_SSH" "$SERVER_PID"; then
+        SERVER_PID=''
+    fi
 }
 
 function launch_mode {
     local count base extra i n first=0 target remote start_ms t0 t1 remote_ms offset failed=0
-    local server_dir='' server_pid=''
-    local -a remote_dirs=() offsets=() pids=() counts=() firsts=() sample_pids=()
+    local -a offsets=() pids=()
     check_common
+    check_safe 'the script name' "$(basename -- "$0")"
     (( ${#HOSTS[@]} > 0 )) || fail 'At least one --host is required'
     require_number --lead-s "$LEAD_S" 1
+    trap launch_cleanup EXIT
     count=${#HOSTS[@]}
     mkdir -p -- "$OUT"
     base=$(( CLIENTS / count ))
@@ -347,15 +423,15 @@ function launch_mode {
     for (( i = 0; i < count; i++ )); do
         n=$base
         (( i < extra )) && n=$(( n + 1 ))
-        counts+=("$n")
-        firsts+=("$first")
+        COUNTS+=("$n")
+        FIRSTS+=("$first")
         first=$(( first + n ))
     done
     printf 'host\toffset_ms\n' > "$OUT/$RUN.clock.tsv"
     for (( i = 0; i < count; i++ )); do
         target=${HOSTS[i]}
         remote=$(remote_run "$target" mktemp -d /var/tmp/loadgen.XXXXXX)
-        remote_dirs+=("$remote")
+        REMOTE_DIRS+=("$remote")
         scp -q -o BatchMode=yes -- "$0" "$EXPECTED_FILE" "$target:$remote/"
         t0=$(now_ms)
         remote_ms=$(remote_run "$target" date +%s%3N)
@@ -364,27 +440,28 @@ function launch_mode {
         offsets+=("$offset")
         printf '%s\t%s\n' "$target" "$offset" >> "$OUT/$RUN.clock.tsv"
         if [[ -n $NETNS_BASE ]]; then
-            remote_run "$target" "cd $remote && bash ./$(basename -- "$0") ns-up --clients ${counts[i]} \
---first-index ${firsts[i]} --netns-base $NETNS_BASE --netns-prefix $NETNS_PREFIX --netns-mode $NETNS_MODE \
+            remote_run "$target" "cd $remote && bash ./$(basename -- "$0") ns-up --clients ${COUNTS[i]} \
+--first-index ${FIRSTS[i]} --netns-base $NETNS_BASE --netns-prefix $NETNS_PREFIX --netns-mode $NETNS_MODE \
 --netns-slot $i --parent $PARENT" > /dev/null \
                 || fail "Namespace setup failed on $target"
         fi
     done
     start_ms=$(( $(now_ms) + LEAD_S * 1000 ))
     for (( i = 0; i < count; i++ )); do
-        sample_pids+=("$(sampler_start "${HOSTS[i]}" "${remote_dirs[i]}")")
+        SAMPLE_PIDS+=("$(sampler_start "${HOSTS[i]}" "${REMOTE_DIRS[i]}")")
     done
     if [[ -n $SERVER_SSH ]]; then
-        server_dir=$(remote_run "$SERVER_SSH" mktemp -d /var/tmp/loadgen-sample.XXXXXX)
-        scp -q -o BatchMode=yes -- "$0" "$SERVER_SSH:$server_dir/"
-        server_pid=$(sampler_start "$SERVER_SSH" "$server_dir")
+        SERVER_DIR=$(remote_run "$SERVER_SSH" mktemp -d /var/tmp/loadgen-sample.XXXXXX)
+        scp -q -o BatchMode=yes -- "$0" "$SERVER_SSH:$SERVER_DIR/"
+        SERVER_PID=$(sampler_start "$SERVER_SSH" "$SERVER_DIR")
     fi
+    (( $(now_ms) + 2000 < start_ms )) || fail 'The setup took longer than the lead time; use a larger --lead-s'
     for (( i = 0; i < count; i++ )); do
         target=${HOSTS[i]}
-        remote=${remote_dirs[i]}
+        remote=${REMOTE_DIRS[i]}
         remote_run "$target" "cd $remote && bash ./$(basename -- "$0") client --server $SERVER --port $PORT \
---profile $PROFILE --clients ${counts[i]} --run $RUN --out . --expected $(basename -- "$EXPECTED_FILE") \
---start-ms $(( start_ms + offsets[i] )) --total $CLIENTS --first-index ${firsts[i]} --window-ms $WINDOW_MS \
+--profile $PROFILE --clients ${COUNTS[i]} --run $RUN --out . --expected $(basename -- "$EXPECTED_FILE") \
+--start-ms $(( start_ms + offsets[i] )) --total $CLIENTS --first-index ${FIRSTS[i]} --window-ms $WINDOW_MS \
 --client $CLIENT --blksize $BLKSIZE --tftp-timeout $TFTP_TIMEOUT \
 ${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE}" &
         pids+=($!)
@@ -393,29 +470,41 @@ ${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE}" &
         wait "${pids[i]}" || { printf '[FAIL] Client mode failed on %s\n' "${HOSTS[i]}" >&2; failed=1; }
     done
     for (( i = 0; i < count; i++ )); do
-        sampler_stop "${HOSTS[i]}" "${sample_pids[i]}"
+        if sampler_stop "${HOSTS[i]}" "${SAMPLE_PIDS[i]}"; then
+            SAMPLE_PIDS[i]=''
+        else
+            failed=1
+        fi
     done
-    sampler_stop "${SERVER_SSH:-none}" "$server_pid"
+    if sampler_stop "${SERVER_SSH:-none}" "$SERVER_PID"; then
+        SERVER_PID=''
+    else
+        failed=1
+    fi
     for (( i = 0; i < count; i++ )); do
         if [[ -n $NETNS_BASE ]]; then
-            remote_run "${HOSTS[i]}" "cd ${remote_dirs[i]} && bash ./$(basename -- "$0") ns-down --clients ${counts[i]} \
---first-index ${firsts[i]} --netns-mode $NETNS_MODE" > /dev/null || failed=1
+            if remote_run "${HOSTS[i]}" "cd ${REMOTE_DIRS[i]} && bash ./$(basename -- "$0") ns-down --clients ${COUNTS[i]} \
+--first-index ${FIRSTS[i]} --netns-mode $NETNS_MODE" > /dev/null; then
+                NS_DOWN_DONE[i]=1
+            else
+                failed=1
+            fi
         fi
         (( failed == 0 )) || continue
-        scp -q -o BatchMode=yes -- "${HOSTS[i]}:${remote_dirs[i]}/$RUN.clients.tsv" "$OUT/$RUN.host$i.clients.tsv"
-        scp -q -o BatchMode=yes -- "${HOSTS[i]}:${remote_dirs[i]}/samples.tsv" "$OUT/$RUN.host$i.samples.tsv" || failed=1
-        remote_run "${HOSTS[i]}" "rm -rf -- ${remote_dirs[i]}"
+        scp -q -o BatchMode=yes -- "${HOSTS[i]}:${REMOTE_DIRS[i]}/$RUN.clients.tsv" "$OUT/$RUN.host$i.clients.tsv"
+        scp -q -o BatchMode=yes -- "${HOSTS[i]}:${REMOTE_DIRS[i]}/samples.tsv" "$OUT/$RUN.host$i.samples.tsv" || failed=1
+        remote_run "${HOSTS[i]}" "rm -rf -- ${REMOTE_DIRS[i]}"
     done
     if [[ -n $SERVER_SSH ]]; then
         remote_run "$SERVER_SSH" "sudo journalctl -u atftpd.service --since @$(( start_ms / 1000 - 5 )) \
 --until @$(( $(now_ms) / 1000 + 2 )) --no-pager" > "$OUT/$RUN.server.log" || failed=1
-        scp -q -o BatchMode=yes -- "$SERVER_SSH:$server_dir/samples.tsv" "$OUT/$RUN.server.samples.tsv" || failed=1
-        remote_run "$SERVER_SSH" "rm -rf -- $server_dir"
+        scp -q -o BatchMode=yes -- "$SERVER_SSH:$SERVER_DIR/samples.tsv" "$OUT/$RUN.server.samples.tsv" || failed=1
+        remote_run "$SERVER_SSH" "rm -rf -- $SERVER_DIR"
     fi
     (( failed == 0 )) || fail 'The run failed; the remote work directories are kept for inspection'
     {
         printf 'run\t%s\nserver\t%s\nport\t%s\nprofile\t%s\nclients\t%s\n' "$RUN" "$SERVER" "$PORT" "$PROFILE" "$CLIENTS"
-        printf 'client_hosts\t%s\nclients_per_host\t%s\n' "$count" "${counts[*]}"
+        printf 'client_hosts\t%s\nclients_per_host\t%s\n' "$count" "${COUNTS[*]}"
         printf 'blksize\t%s\ntftp_timeout_s\t%s\nstart_window_ms\t%s\nstart_ms\t%s\n' \
             "$BLKSIZE" "$TFTP_TIMEOUT" "$WINDOW_MS" "$start_ms"
         printf 'netns_base\t%s\nnetns_prefix\t%s\nnetns_mode\t%s\n' "${NETNS_BASE:-none}" "$NETNS_PREFIX" "$NETNS_MODE"
@@ -432,6 +521,7 @@ function main {
     esac
     ARGS=("$@")
     parse_options "$@"
+    normalize_numbers
     case "$mode" in
         client) run_client_mode ;;
         launch) launch_mode ;;
