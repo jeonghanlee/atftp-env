@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M14 (upload on and off setting): write its implementation plan for acceptance; M18 (load test with uploads on) waits for M14. M4 (EPICS IOC monitoring design) is also Ready and has no accepted plan. M13 (load test execution) is Complete; its test settings are still on the test server and the client hosts, see its Closure Evidence. M15 waits for its condition, M6 waits for G1, and M16 waits for G3. M5, M9, M8, M10, M11, M12, and G2 are Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, M14 (upload on and off setting): its plan is accepted and authorized on 2026-12-17 and its implementation is in progress, see its Implementation Plan for the order of the steps; M18 (load test with uploads on) waits for M14. M4 (EPICS IOC monitoring design) is also Ready and has no accepted plan. M13 (load test execution) is Complete; its test settings are still on the test server and the client hosts, see its Closure Evidence. M15 waits for its condition, M6 waits for G1, and M16 waits for G3. M5, M9, M8, M10, M11, M12, and G2 are Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits bb2111a, d91195c, and b582cc5. Container results do not establish production-host acceptance or concurrent-device capacity. The commit numbers in this document name commits of the history as rewritten on 2026-12-16. The number dae25fe in the file name and in the Origin lines is a name only; the commit it named now has the number 8a9fbc2.
 
@@ -32,7 +32,7 @@ This document separates implemented behavior, observed verification, and propose
 | M11 | U-Boot client emulation under QEMU | Milestone | Complete | No | M10, D15, D17 | A generic U-Boot under QEMU downloads a published file from the server by `tftpboot`, byte-identical, and is refused when unlisted. [Detail](#m11---u-boot-client-emulation-under-qemu). |
 | M12 | Role settings for the thread limit, timeouts, and log verbosity | Milestone | Complete | No | M9, D22 | The role sets the thread limit, both timeouts, and the log verbosity from settings, rejects invalid values before any change, and keeps today's configuration when none is set. [Detail](#m12---role-settings-for-the-thread-limit-timeouts-and-log-verbosity). |
 | M13 | Boot capacity load test execution | Milestone | Complete | No | M5, D18, D19, D20, D21 | The scenarios of `docs/CAPACITY_PLAN.md` are run and the records of every run exist, except as decided in its Closure Evidence for the option variation and the calibration runs. [Detail](#m13---boot-capacity-load-test-execution). |
-| M14 | Upload on and off server setting | Milestone | Not started | Yes | M5, D21 | A server setting turns the upload on and off under a write restriction, off by default. [Detail](#m14---upload-on-and-off-server-setting). |
+| M14 | Upload on and off server setting | Milestone | In progress | No | M5, D21, D23, D24, D25, D26 | A server setting turns the upload on and off under a write restriction, off by default. [Detail](#m14---upload-on-and-off-server-setting). |
 | M18 | Boot capacity load test with uploads on | Milestone | Not started | No | M14, D19, D20, D21 | The upload scenario of `docs/CAPACITY_PLAN.md` is run with uploads on, and every uploaded file is compared with the file sent. [Detail](#m18---boot-capacity-load-test-with-uploads-on). |
 | M15 | Multicast boot evaluation | Milestone | Conditional | No | none | Evaluated when support in the devices and the network is established. [Detail](#m15---multicast-boot-evaluation). |
 | G3 | Device addresses for the allowed sources | External gate | Open | No | none | The controls network owner names the record that gives the addresses of the PSC and BLM boot clients. [Detail](#g3---device-addresses-for-the-allowed-sources). |
@@ -64,6 +64,10 @@ This document separates implemented behavior, observed verification, and propose
 | D20 | Pass rule: zero failed clients, and every test is repeated 3 times with all 3 meeting the rule. The pass line is 60 s for the slowest client under D19. A run over 60 s fails the pass line and is analysed; a run over 300 s is beyond what is acceptable, and a different way must be found. The exact time of every client and the records that explain it are kept for every run. Whether the pass line can be met, and what shortens the time, are results of the measurement, not assumptions. | 2026-12-14 |
 | D21 | The upload a PSC performs at the end of its boot is inside the capacity measurement, and its completion ends the time of that PSC (D19). A server setting that turns uploads on and off is designed as separate work; the current service is download-only. | 2026-12-14 |
 | D22 | The role takes four more optional settings, named like the existing role settings with the prefix `TFTPD_`: `TFTPD_MAXTHREAD` (default `100`), `TFTPD_TIMEOUT` (default `300`), `TFTPD_RETRY_TIMEOUT` (default `5`), and `TFTPD_VERBOSE` (default `100`). They are written to `CONFIG_SITE.local` as `MAXTHREAD`, `TFTPD_TIMEOUT`, `RETRY_TIMEOUT`, and `TFTPD_VERBOSE`, and their defaults equal those of `configure/CONFIG_SITE`. This extends the names of D8. | 2026-12-14 |
+| D23 | With uploads on, a write request may create or replace files only in one upload directory directly below the published root. That directory and the files in it are owned by the service account, the directory with mode `0755`; this is an exception to D9 and D10 for that directory alone, and no group or other write bit is added. Everything else in the published tree stays unwritable by the service. | 2026-12-17 |
+| D24 | The upload settings are `TFTPD_UPLOAD` (0 or 1, default 0) and `TFTPD_UPLOAD_DIR` (a plain directory name, default `upload`), under the same names in the Make configuration and in the role. | 2026-12-17 |
+| D25 | A PSC sends its file as `<TFTPD_UPLOAD_DIR>/<name>`. The server does not prescribe the name; the name a real PSC uses is confirmed with the device owners and does not block the upload setting. | 2026-12-17 |
+| D26 | With uploads on, the following limits are recorded and not removed: every admitted client can fill the file system of the upload directory, replace the file of another client, and download any uploaded file. A separate file system for the upload directory is not required. | 2026-12-17 |
 
 ### Milestone Details
 
@@ -938,7 +942,7 @@ Not established here: the behavior of real devices (M6); which UDP socket of the
 Origin: dae25fe / M14
 Identity History: none
 GitHub Issue: none
-Status: Not started
+Status: In progress
 
 ##### Summary
 
@@ -958,30 +962,62 @@ Out of scope: the capacity measurement (M13, and M18 with uploads on); device ac
 
 ##### Dependencies And Decisions
 
-D21 puts the upload a PSC performs at the end of its boot inside the measurement and keeps the on and off setting as separate work. The atftpd 0.8.1 source creates or empties the file of a write request, so the restriction cannot rest on the program alone. The name of the setting and the write restriction are not decided.
+D21 puts the upload a PSC performs at the end of its boot inside the measurement and keeps the on and off setting as separate work. M18 measures the uploads with this setting on.
+
+Read from the atftpd 0.8.1 source (`tftpd_file.c`, not run): the program has no option that turns write requests off. It puts the published root before the requested name, refuses a name that contains `/../`, and opens the file with `fopen(filename, "w")`, which creates the file or empties an existing one and follows a symlink. It sets no limit on the size of a received file. What a write request can change is therefore decided only by what the service account may write.
+
+Observed on 2026-12-17, before the change of this milestone: uploads are refused by two things together, the `ReadOnlyPaths` of the service unit for the published root, and the ownership of the tree, in which the service account can create no file. `bin/check-service.bash` rejects a unit that carries `ReadWritePaths`.
+
+Decided on 2026-12-17 (D23 to D26):
+
+- D23. Uploads go to one directory directly below the published root, owned by the service account with mode `0755`, and nowhere else. It must lie below the published root, because the program writes only there. This is an exception to D9 and D10 for that one directory and the files in it: they are not owned by `root`. No group or other write bit is added.
+- D24. The settings are `TFTPD_UPLOAD` (0 or 1, default 0) and `TFTPD_UPLOAD_DIR` (a plain directory name, default `upload`), in the Make configuration and in the role under the same names.
+- D25. A PSC sends its file as `<TFTPD_UPLOAD_DIR>/<name>`. The server cannot prescribe the name. The name a real PSC uses, by its own address according to `docs/CAPACITY_PLAN.md`, is confirmed with the device owners (G1) and does not block this milestone.
+- D26. Known limits with uploads on, recorded and not removed here: every admitted client can fill the file system of the upload directory, can overwrite the file of another client, and can download any uploaded file, because the directory lies in the published root. A separate file system for the directory is not required by this milestone.
+
+Not established before implementation: whether `ReadWritePaths` for one directory takes effect below a `ReadOnlyPaths` root in the systemd of Rocky 8.10 and of Rocky 10.2. T2 shows it for Rocky 8.10; if it does not hold there, the plan is revised before any further step. T6 shows it for Rocky 10.2 after the push; a failure there is handled as step 7 of the plan says.
+
+Decision 2026-12-17: the checks run by hand use Rocky 8.10 only. The cases added to `tests/service.bash` also run in GitHub Actions on Rocky 8.10 and on Rocky 10.2, in the two workflows that already run that test at every push, and both runs must pass (T6). The role is not run on Rocky 10.2 here.
+
+Not established by this milestone: the on state on a host with SELinux in enforcing mode. The containers of T1 to T6 run without SELinux, and the role only reports the SELinux state. The server virtual machine of M13 runs SELinux in enforcing mode, so the first upload of M18 on such a host shows whether the write is permitted; until then the on state on such a host is unverified.
 
 ##### Implementation Plan
 
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
+Plan Status: accepted
+Plan Acceptance: 2026-12-17, owner acceptance of this plan in session
+Implementation Authorization: 2026-12-17, owner authorization of this plan in session
 Superseded Plan Artifacts: none
 
-To be written.
+1. Settings. `configure/CONFIG_SITE` gains `TFTPD_UPLOAD=0` and `TFTPD_UPLOAD_DIR=upload`. Verification: with the defaults, the generated `atftpd.conf` and both units equal those generated from commit bfed3c6 (T1).
+2. Service unit. `site-template/systemd/atftpd.service.in` and the rule `conf.systemd0` of `configure/RULES_SYSTEMD`: with `TFTPD_UPLOAD=1` the generated unit carries one line `ReadWritePaths=<TFTPD_DIR>/<TFTPD_UPLOAD_DIR>`, and with 0 it carries none. `ReadOnlyPaths` for the published root and every other protection stay as they are. Verification: T1 and T2.
+3. Directory. `service.setup` of `configure/RULES_INSTALL`: with `TFTPD_UPLOAD=1` it creates the upload directory, owned by the service user and group with mode `0755`, and refuses a path that is a symlink. With 0 it creates nothing and leaves an existing upload directory and its files unchanged; the unit without `ReadWritePaths` then refuses every write. Verification: T1 and T2.
+4. Checks. `service.check` and `bin/check-service.bash`: with `TFTPD_UPLOAD=1` the installed and the live unit must carry exactly that one `ReadWritePaths` value, and the upload directory must have the ownership and mode of step 3. With 0 the present rule stays: any `ReadWritePaths` fails the check. `BindPaths`, `TemporaryFileSystem`, `RootDirectory`, and `RootImage` stay prohibited in both states. Verification: T4.
+5. Role. `ansible/roles/atftp/`: `TFTPD_UPLOAD` and `TFTPD_UPLOAD_DIR` in `defaults/main.yml`; in `tasks/validate.yml` a value of 0 or 1, and a plain name of the form the device directories use that is not one of `TFTPD_DEVICE_DIRS`; in `tasks/install.yml` both written to `configure/CONFIG_SITE.local`. The role fetches the Make rules from the pushed `master` on the target, so its run with `TFTPD_UPLOAD` 1 works only after steps 1 to 4 are pushed. Verification: T5, run after that push.
+6. Tests. `tests/service.bash`, which already checks that an upload is refused, gains the cases of T2 and T3, and `tests/role.bash` those of T5. For the on state `tests/service.bash` changes the installation through the Make rules only, with `TFTPD_UPLOAD=1` in `configure/CONFIG_SITE.local` and `make install`, never by editing an installed file, and it returns the installation to the default settings the same way before it ends. The workflows `rocky8.yml` and `rocky10.yml` already run `tests/service.bash` and need no change. Verification: the tests fail on a tree without steps 2 to 5 and pass with them, and T6.
+7. Order. Steps 1 to 6 are made, the role change of step 5 included, and T1 to T4 pass on the working tree first; that change is then committed and pushed; T5 and T6 run after the push. A failure of T5 or T6 is corrected by a further change, and the checks it touches are run again. The documents of step 8 are changed and reviewed before the milestone closes, in that change or in a later one.
+8. Documents. `docs/SERVICE.md`: the two settings and the service profile with the one permitted `ReadWritePaths`. `docs/PERMISSIONS.md`: the upload directory in the ownership table, the exception in the publication rules, the inspection commands with that directory left out of the ownership check, and the known limits above. `docs/ARCHITECTURE.md`: the sentences that say uploads are prohibited. `docs/VERIFICATION.md`: the row of `tests/service.bash`. Verification: a second-person pass on the changed pages.
 
 ##### Test Plan
 
 | Label | Layer | Method | Environment | Expected Result |
 | --- | --- | --- | --- | --- |
-| T1 | Integration | With the setting off, send a write request. | Rocky 8.10 container with real systemd | The request is refused and no file is created. |
-| T2 | Integration | With the setting on, send a write request for an allowed file and for a published boot file. | Same | The allowed file is stored whole, and the boot file is unchanged. |
+| T1 | Integration | Install with the default settings, send a write request for a new name and for a published file, and compare the generated `atftpd.conf` and units with those generated from commit bfed3c6, which holds none of the changes of steps 1 to 6. | Rocky 8.10 container with real systemd, `tests/service.bash`, real atftp client | Both requests are refused, no file is created or changed, and the generated files are the same. |
+| T2 | Integration | Install with `TFTPD_UPLOAD=1`, send a file to the upload directory, send it again with other content, and download it. | Same | The file is stored whole and owned by the service account, the second request replaces it, and the downloaded bytes equal those sent last. |
+| T3 | Integration | With `TFTPD_UPLOAD=1`, send a write request for a published boot file, for a new name outside the upload directory, and for a name that leaves the upload directory through `/../`. | Same | Each request is refused, the boot file is unchanged, and no file is created. |
+| T4 | Integration | Run `service.check` with `TFTPD_UPLOAD` 0 and 1; then, with each value, add a `ReadWritePaths` line the setting does not allow and run it again. | Same | The check passes on the unchanged installation in both states and fails on each added line. |
+| T5 | Integration | Run the role with `TFTPD_UPLOAD` 1 and a non-default `TFTPD_UPLOAD_DIR`; with a value other than 0 or 1; and with a directory name that is not plain or that equals a device directory. | Rocky 8.10 container with real systemd, `tests/role.bash`, after steps 1 to 4 are on the pushed `master`, from which the role fetches the Make rules | The first run installs the unit line and the directory of the settings and an upload to it succeeds; each other run stops before any change and names the setting. |
+| T6 | Integration | Push the change and read the runs of the Rocky 8.10 and the Rocky 10.2 workflow, which run `tests/service.bash` with the cases of T1 to T3. | GitHub Actions, containers of Rocky 8.10 and Rocky 10.2 with real systemd | Both runs pass, and their logs show the new cases as run and passed. |
 
 ##### Verification Results
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| T1 | Not run | Rocky 8.10 container with real systemd | Pending | Requires the plan of this milestone. |
-| T2 | Not run | Same | Pending | Requires the plan of this milestone. |
+| T1 | Not run | Rocky 8.10 container with real systemd | Pending | Requires the implementation of this milestone. |
+| T2 | Not run | Same | Pending | Requires the implementation of this milestone. |
+| T3 | Not run | Same | Pending | Requires the implementation of this milestone. |
+| T4 | Not run | Same | Pending | Requires the implementation of this milestone. |
+| T5 | Not run | Same | Pending | Requires the implementation of this milestone and the push of steps 1 to 4. |
+| T6 | Not run | GitHub Actions, containers of Rocky 8.10 and Rocky 10.2 with real systemd | Pending | Requires the implementation of this milestone and the push of the change. |
 
 ##### Closure Evidence
 
