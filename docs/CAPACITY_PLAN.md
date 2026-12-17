@@ -1,6 +1,6 @@
 # Boot capacity measurement plan
 
-Specify how the capacity of the download service for simultaneous device boots is measured. No load test has been run; the requirement, the scenarios, and the evidence are fixed before any run.
+Specify how the capacity of the download service for simultaneous device boots is measured. The requirement, the scenarios, and the evidence were fixed before any run; the results of the runs are kept in the milestone record.
 
 ## Requirement
 
