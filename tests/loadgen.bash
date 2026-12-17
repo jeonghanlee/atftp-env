@@ -17,7 +17,7 @@ declare SERVER='' PORT=69 PROFILE='' CLIENTS='' RUN='' OUT='' EXPECTED_FILE=''
 declare CLIENT=$DEFAULT_CLIENT BLKSIZE=1468 TFTP_TIMEOUT=5 WINDOW_MS=0 LEAD_S=20
 declare HOST_NAME='' START_MS='' FIRST_INDEX=0 TOTAL='' RECORDS='' WORKDIR=''
 declare NETNS_BASE='' NETNS_PREFIX=24 NETNS_MODE=each NETNS_SLOT=0 PARENT=eth0 USER_NAME='' SERVER_SSH=''
-declare SERVER_DIR='' SERVER_PID='' CAPTURE='' CAPTURE_PID=''
+declare SERVER_DIR='' SERVER_PID='' CAPTURE='' CAPTURE_PID='' UPLOAD=''
 declare -a HOSTS=() ARGS=() REMOTE_DIRS=() COUNTS=() FIRSTS=() SAMPLE_PIDS=() NS_DOWN_DONE=()
 
 function fail {
@@ -30,12 +30,12 @@ function usage {
 Usage:
   loadgen.bash client --server HOST --profile NAME --clients N --run RUN --out DIR \
       --expected FILE --start-ms EPOCH_MS [--total N] [--first-index N] [--window-ms MS] \
-      [--port PORT] [--client PATH] [--blksize N] [--tftp-timeout SEC] [--netns-base ADDRESS]
+      [--port PORT] [--client PATH] [--blksize N] [--tftp-timeout SEC] [--netns-base ADDRESS] [--upload yes]
   loadgen.bash launch --host USER@HOST [--host USER@HOST ...] --server HOST --profile NAME \
       --clients N --run RUN --out DIR --expected FILE [--lead-s SEC] [--window-ms MS] \
       [--port PORT] [--client PATH] [--blksize N] [--tftp-timeout SEC] \
       [--netns-base ADDRESS] [--netns-prefix LEN] [--netns-mode each|shared] [--parent INTERFACE] \
-      [--server-ssh USER@HOST] [--capture yes]
+      [--server-ssh USER@HOST] [--capture yes] [--upload yes]
   loadgen.bash ns-up --clients N --first-index N --netns-base ADDRESS [--netns-prefix LEN] \
       [--netns-mode each|shared] [--parent INTERFACE]
   loadgen.bash ns-down --clients N --first-index N [--netns-mode each|shared]
@@ -88,6 +88,7 @@ function parse_options {
             --netns-slot) NETNS_SLOT=$2 ;;
             --server-ssh) SERVER_SSH=$2 ;;
             --capture) CAPTURE=$2 ;;
+            --upload) UPLOAD=$2 ;;
             --parent) PARENT=$2 ;;
             --host) HOSTS+=("$2") ;;
             *) fail "Unknown argument: $option" ;;
@@ -119,6 +120,9 @@ function check_common {
     require_number --blksize "$BLKSIZE" 8
     require_number --tftp-timeout "$TFTP_TIMEOUT" 1
     require_number --window-ms "$WINDOW_MS" 0
+    if [[ -n $UPLOAD && $UPLOAD != yes ]]; then
+        fail '--upload takes the value yes'
+    fi
     [[ -f $EXPECTED_FILE && -r $EXPECTED_FILE ]] || fail "Cannot read expected file: $EXPECTED_FILE"
     check_safe --client "$CLIENT"
     check_safe --expected "$(basename -- "$EXPECTED_FILE")"
@@ -257,7 +261,7 @@ function profile_of {
 }
 
 function fetch_profile {
-    local index=$1 offset=$2 recv rel start end status digest match note output space=$1 profile
+    local index=$1 offset=$2 recv rel start end status digest match note output space=$1 profile dump line
     local -a files wrap=()
     profile=$(profile_of "$index")
     read -ra files <<< "${PROFILES[$profile]}"
@@ -287,6 +291,36 @@ function fetch_profile {
         printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$RUN" "$HOST_NAME" "$index" "$rel" \
             "$start" "$end" "$status" "${digest:--}" "$match" "${note:0:$NOTE_LIMIT}" >> "$RECORDS"
     done
+    # At the end of its boot a PSC sends a small file of register values. The row records the answer of
+    # the server: refused (an error message came back), accepted, or error (no answer). The client time
+    # of the downloads does not include this row.
+    if [[ $UPLOAD == yes && $profile != blm ]]; then
+        dump="$WORKDIR/dump-$index.txt"
+        {
+            printf 'register dump of client %s\n' "$index"
+            for line in {0..31}; do
+                printf 'R%s=0x%08x\n' "$line" $(( (index + 1) * 65537 + line ))
+            done
+        } > "$dump"
+        read -r digest _ < <(sha256sum -- "$dump")
+        status=0
+        start=$(now_ms)
+        output=$(timeout "$FILE_TIMEOUT" "${wrap[@]}" "$CLIENT" --tftp-timeout "$TFTP_TIMEOUT" \
+            --option "blksize $BLKSIZE" --put --local-file "$dump" \
+            --remote-file "$PUBLISHED_DIR/register-dump-$index.txt" "$SERVER" "$PORT" 2>&1) || status=$?
+        end=$(now_ms)
+        rm -f -- "$dump"
+        if (( status == 0 )); then
+            match=accepted
+        elif [[ $output == *'error received from server'* ]]; then
+            match=refused
+        else
+            match=error
+        fi
+        note=${output//[$'\t\r\n']/ }
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$RUN" "$HOST_NAME" "$index" "upload:register-dump-$index.txt" \
+            "$start" "$end" "$status" "$digest" "$match" "${note:0:$NOTE_LIMIT}" >> "$RECORDS"
+    fi
 }
 
 function run_client_mode {
@@ -319,6 +353,9 @@ function run_client_mode {
         client_pids+=("$!")
         read -ra planned <<< "${PROFILES[$(profile_of "$index")]}"
         expected_rows=$(( expected_rows + ${#planned[@]} ))
+        if [[ $UPLOAD == yes && $(profile_of "$index") != blm ]]; then
+            expected_rows=$(( expected_rows + 1 ))
+        fi
     done
     for pid in "${client_pids[@]}"; do
         wait "$pid" || failed=1
@@ -511,7 +548,7 @@ function launch_mode {
 --profile $PROFILE --clients ${COUNTS[i]} --run $RUN --out . --expected $(basename -- "$EXPECTED_FILE") \
 --start-ms $(( start_ms + offsets[i] )) --total $CLIENTS --first-index ${FIRSTS[i]} --window-ms $WINDOW_MS \
 --client $CLIENT --blksize $BLKSIZE --tftp-timeout $TFTP_TIMEOUT \
-${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE}" &
+${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE} ${UPLOAD:+--upload $UPLOAD}" &
         pids+=($!)
     done
     for (( i = 0; i < count; i++ )); do
@@ -571,6 +608,7 @@ ${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE}" &
         printf 'blksize\t%s\ntftp_timeout_s\t%s\nstart_window_ms\t%s\nstart_ms\t%s\n' \
             "$BLKSIZE" "$TFTP_TIMEOUT" "$WINDOW_MS" "$start_ms"
         printf 'netns_base\t%s\nnetns_prefix\t%s\nnetns_mode\t%s\n' "${NETNS_BASE:-none}" "$NETNS_PREFIX" "$NETNS_MODE"
+        printf 'upload\t%s\n' "${UPLOAD:-no}"
     } > "$OUT/$RUN.settings.tsv"
     printf '[DONE] run %s: %s clients on %s hosts; records in %s\n' "$RUN" "$CLIENTS" "$count" "$OUT"
 }
