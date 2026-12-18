@@ -97,18 +97,30 @@ function bus_property {
         "$object" org.freedesktop.systemd1.Service "$key"
 }
 
+# Requires every mount exception to be empty, except that ReadWritePaths must equal
+# the upload directory when one is given.
 function check_mount_exceptions {
-    local destination=$1 label=$2 unit=${3:-} key value response signature count rest
+    local destination=$1 label=$2 upload=$3 unit=${4:-} key value wanted response signature count rest
     local -n mount_fields=$destination
     for key in "${MOUNT_EXCEPTIONS[@]}"; do
         value=${mount_fields[$key]:-}
+        wanted=''
+        [[ $key != ReadWritePaths ]] || wanted=$upload
         if [[ -n $unit && $value == '[unprintable]' ]]; then
             response=$(bus_property "$unit" "$key") || fail "Cannot query $unit $key"
             read -r signature count rest <<< "$response"
             [[ $signature == a* && $count =~ ^[0-9]+$ ]] || fail "Unexpected structured property $key"
-            if (( count == 0 )); then value=''; fi
+            if (( count == 0 )); then
+                value=''
+            elif [[ -n $wanted && "$count $rest" == "1 \"$wanted\"" ]]; then
+                value=$wanted
+            fi
         fi
-        [[ -z $value ]] || fail "$label $key must be empty"
+        if [[ -z $wanted ]]; then
+            [[ -z $value ]] || fail "$label $key must be empty"
+        else
+            [[ $value == "$wanted" ]] || fail "$label $key: expected '$wanted', got '$value'"
+        fi
     done
 }
 
@@ -151,8 +163,8 @@ function check_socket_consumers {
 }
 
 function check_process {
-    local pid=$1 user=$2 group=$3 data=$4 endpoint=$5 identity current descriptor inode bound=''
-    local uid gid entry key covering='' covering_options='' path options index executable
+    local pid=$1 user=$2 group=$3 data=$4 endpoint=$5 upload=$6 identity current descriptor inode bound=''
+    local uid gid entry key covering='' covering_options='' path options index executable writable=0
     local -a actual=() fields=()
     identity=$(process_start "$pid")
     mapfile -d '' -t actual < "/proc/$pid/cmdline"
@@ -193,6 +205,9 @@ function check_process {
         done
     done < "/proc/$pid/status"
     data=$(readlink -e -- "$data")
+    if [[ -n $upload ]]; then
+        upload=$(readlink -e -- "$upload") || fail "Cannot resolve upload directory $upload"
+    fi
     while read -r -a fields; do
         printf -v path '%b' "${fields[4]}"
         options=${fields[5]}
@@ -201,23 +216,36 @@ function check_process {
                 covering=$path
                 covering_options=$options
             fi
+        elif [[ -n $upload && $path == "$upload" ]]; then
+            [[ ,$options, == *,rw,* ]] || fail "running server read-only upload mount: $path"
+            writable=1
         elif [[ $path == "${data%/}/"* ]]; then
             [[ ,$options, == *,ro,* ]] || fail "running server writable mount: $path"
         fi
     done < "/proc/$pid/mountinfo"
     [[ -n $covering ]] || fail "running server has no mount covering $data"
     [[ ,$covering_options, == *,ro,* ]] || fail "running server writable mount: $covering"
+    if [[ -n $upload ]] && (( writable == 0 )); then
+        fail "running server has no writable mount at $upload; restart the service"
+    fi
     current=$(process_start "$pid")
     [[ $current == "$identity" ]] || fail 'running server identity changed during verification; retry the check'
-    printf '%s\n' 'PASS: running server UID/GID and read-only data mounts'
+    if [[ -n $upload ]]; then
+        printf '%s\n' "PASS: running server UID/GID and data mounts read-only except $upload"
+    else
+        printf '%s\n' 'PASS: running server UID/GID and read-only data mounts'
+    fi
 }
 
 function main {
     local service socket user group data install conf endpoint live options line assignment='' key value
-    local unit socket_unit default_service response expected pid current
+    local unit socket_unit default_service response expected pid current upload
     local -a words=()
-    (( $# == 10 )) || fail 'Usage: check-service.bash service socket user group data install conf endpoint live options'
-    service=$1 socket=$2 user=$3 group=$4 data=$5 install=$6 conf=$7 endpoint=$8 live=$9 options=${10}
+    (( $# == 11 )) ||
+        fail 'Usage: check-service.bash service socket user group data install conf endpoint live options upload'
+    service=$1 socket=$2 user=$3 group=$4 data=$5 install=$6 conf=$7 endpoint=$8 live=$9 options=${10} upload=${11}
+    [[ -z $upload || $upload == "$data"/[A-Za-z0-9_]*([A-Za-z0-9_-]) ]] ||
+        fail 'upload directory must be a plain name directly below the data directory'
     unit=${service##*/}
     socket_unit=${socket##*/}
     [[ $live == 0 || $live == 1 ]] || fail 'live must be 0 or 1'
@@ -251,7 +279,7 @@ function main {
     done
     expect INSTALLED_SERVICE ExecStart "$install/sbin/atftpd \$OPTIONS" "$service"
     expect INSTALLED_SERVICE EnvironmentFile "$install/$conf" "$service"
-    check_mount_exceptions INSTALLED_SERVICE "$service"
+    check_mount_exceptions INSTALLED_SERVICE "$service" "$upload"
     expect INSTALLED_SOCKET ListenDatagram "$endpoint" "$socket"
     expect INSTALLED_SOCKET Accept no "$socket"
     default_service=${socket_unit%.socket}.service
@@ -276,11 +304,11 @@ function main {
             expect LIVE_SERVICE "$key" "${INSTALLED_SERVICE[$key]}" 'live service'
         done
         expect LIVE_SERVICE NeedDaemonReload no 'live service'
-        check_mount_exceptions LIVE_SERVICE 'live service' "$unit"
+        check_mount_exceptions LIVE_SERVICE 'live service' "$upload" "$unit"
         pid=${LIVE_SERVICE[MainPID]:-0}
         [[ $pid =~ ^[0-9]+$ ]] || fail 'Invalid service MainPID'
         if (( pid != 0 )); then
-            check_process "$pid" "$user" "$group" "$data" "$endpoint"
+            check_process "$pid" "$user" "$group" "$data" "$endpoint" "$upload"
             current=$(timeout "$COMMAND_TIMEOUT" "$SYSTEMCTL" show "$unit" --property=MainPID --value)
             [[ $current == "$pid" ]] || fail 'running server changed during verification; retry the check'
         else
@@ -289,7 +317,11 @@ function main {
         fi
         check_socket_consumers "$pid" "$endpoint"
     fi
-    printf '%s\n' 'PASS: installed unit identity and download-only policy'
+    if [[ -n $upload ]]; then
+        printf '%s\n' "PASS: installed unit identity and write policy limited to $upload"
+    else
+        printf '%s\n' 'PASS: installed unit identity and download-only policy'
+    fi
 }
 
 main "$@"

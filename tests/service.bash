@@ -9,22 +9,39 @@ source "${BASH_SOURCE[0]%/*}/lib.bash"
 readonly SERVICE=atftpd.service SOCKET=atftpd.socket
 readonly UNIT_PATH=/etc/systemd/system
 readonly READY_TIMEOUT=30
+readonly SITE_SETTINGS=configure/CONFIG_SITE.local
 declare DOWNLOAD='' OVERWRITE='' UPLOAD='' PUBLICATION_READY=0
+declare UPLOAD_DIR='' STORED='' ESCAPE='' SITE_CHANGED=0 UPLOAD_DIR_CREATED=0
+
+# Returns the site settings file to its content before the test.
+function restore_site_settings {
+    if [[ -f $WORKSPACE/site-settings ]]; then
+        cp -p -- "$WORKSPACE/site-settings" "$SITE_SETTINGS"
+    else
+        rm -f -- "$SITE_SETTINGS"
+    fi
+}
 
 function cleanup {
     local status=$?
     systemctl stop "$SOCKET" "$SERVICE" >/dev/null 2>&1 || status=1
+    if (( SITE_CHANGED )); then
+        restore_site_settings
+        timeout "$COMMAND_TIMEOUT" make install >/dev/null 2>&1 || status=1
+    fi
     if (( PUBLICATION_READY )); then rm -f -- "$DOWNLOAD" "$OVERWRITE" "$UPLOAD"; fi
+    if [[ -n $STORED ]]; then rm -f -- "$STORED" "$ESCAPE"; fi
+    if (( UPLOAD_DIR_CREATED )) && [[ -d $UPLOAD_DIR ]]; then rmdir -- "$UPLOAD_DIR" || status=1; fi
     if (( TEST_FAILED != 0 )); then status=1; fi
     finish "$status"
     if (( status == 0 )); then
-        printf '%s\n' 'PASS: real systemd socket activation and download-only transfers'
+        printf '%s\n' 'PASS: real systemd socket activation, download-only default, and upload setting'
     fi
     exit "$status"
 }
 
 function main {
-    local deadline state executable client user group data endpoint address port prefix pid uid gid entry value
+    local deadline state executable client user group data endpoint address port prefix pid uid gid entry value stored_name
     local -a fields=()
     require 'test runs on the isolated systemd host as root' test "$EUID" -eq 0
     WORKSPACE=$(mktemp -d /tmp/atftp-service.XXXXXX)
@@ -110,6 +127,69 @@ function main {
     run "$client" --tftp-timeout 2 --get --remote-file "${DOWNLOAD##*/}" \
         --local-file "$WORKSPACE/received" "$address" "$port"
     require 'download works after restarting the socket' cmp -s "$FIXTURE" "$WORKSPACE/received"
+
+    # Uploads on: the installation changes through the site settings and the Make rules alone.
+    run make print-TFTPD_UPLOAD_PATH
+    UPLOAD_DIR=$RUN_OUTPUT
+    require 'upload directory lies directly below the published root' test "${UPLOAD_DIR%/*}" = "$data"
+    [[ -e $UPLOAD_DIR ]] || UPLOAD_DIR_CREATED=1
+    ESCAPE=$data/$prefix-escape STORED=$UPLOAD_DIR/$prefix-stored
+    require 'stored-file probe path is unused' test ! -e "$STORED"
+    require 'escape probe path is unused' test ! -e "$ESCAPE"
+    stored_name=${UPLOAD_DIR##*/}/${STORED##*/}
+    run systemctl stop "$SOCKET" "$SERVICE"
+    if [[ -e $SITE_SETTINGS ]]; then cp -p -- "$SITE_SETTINGS" "$WORKSPACE/site-settings"; fi
+    SITE_CHANGED=1
+    printf 'TFTPD_UPLOAD=1\n' >> "$SITE_SETTINGS"
+    run make install
+    require 'installed unit permits writes to the upload directory alone' \
+        test "$(awk -F= '$1 == "ReadWritePaths" {print $2}' "$UNIT_PATH/$SERVICE")" = "$UPLOAD_DIR"
+    require 'upload directory belongs to the service account with mode 755' \
+        test "$(stat -c '%U:%G %a' "$UPLOAD_DIR")" = "$user:$group 755"
+    run systemctl start "$SOCKET"
+    run "$client" --tftp-timeout 2 --put --remote-file "$stored_name" --local-file "$FIXTURE" "$address" "$port"
+    require 'upload to the upload directory is stored whole' cmp -s "$FIXTURE" "$STORED"
+    require 'stored file belongs to the service account without group or other write' \
+        test "$(stat -c '%U:%G %a' "$STORED")" = "$user:$group 644"
+    run "$client" --tftp-timeout 2 --put --remote-file "$stored_name" \
+        --local-file "$WORKSPACE/changed" "$address" "$port"
+    require 'second upload replaces the stored file' cmp -s "$WORKSPACE/changed" "$STORED"
+    run "$client" --tftp-timeout 2 --get --remote-file "$stored_name" \
+        --local-file "$WORKSPACE/returned" "$address" "$port"
+    require 'download returns the bytes sent last' cmp -s "$WORKSPACE/changed" "$WORKSPACE/returned"
+    run make service.check
+    require 'service check inspects the running server with uploads on' \
+        test "${RUN_OUTPUT#*'PASS: running server UID/GID'}" != "$RUN_OUTPUT"
+    require 'service check accepts the upload directory as the only writable path' \
+        test "${RUN_OUTPUT#*"write policy limited to $UPLOAD_DIR"}" != "$RUN_OUTPUT"
+    rejected 'upload over a published file is rejected with uploads on' 'error received from server' \
+        "$client" --tftp-timeout 2 --put --remote-file "${DOWNLOAD##*/}" \
+        --local-file "$WORKSPACE/changed" "$address" "$port"
+    require 'published file keeps the approved bytes with uploads on' cmp -s "$FIXTURE" "$DOWNLOAD"
+    rejected 'upload over a world-writable published file is rejected with uploads on' \
+        'error received from server' \
+        "$client" --tftp-timeout 2 --put --remote-file "${OVERWRITE##*/}" \
+        --local-file "$WORKSPACE/changed" "$address" "$port"
+    require 'world-writable published file keeps the approved bytes with uploads on' cmp -s "$FIXTURE" "$OVERWRITE"
+    rejected 'upload of a new name outside the upload directory is rejected' 'error received from server' \
+        "$client" --tftp-timeout 2 --put --remote-file "${UPLOAD##*/}" --local-file "$FIXTURE" "$address" "$port"
+    require 'rejected upload outside the upload directory creates no file' test ! -e "$UPLOAD"
+    rejected 'upload that leaves the upload directory through /../ is rejected' 'error received from server' \
+        "$client" --tftp-timeout 2 --put --remote-file "${UPLOAD_DIR##*/}/../${ESCAPE##*/}" \
+        --local-file "$FIXTURE" "$address" "$port"
+    require 'rejected upload through /../ creates no file' test ! -e "$ESCAPE"
+
+    # Uploads off again: the retained upload directory and its file stay unwritable.
+    run systemctl stop "$SOCKET" "$SERVICE"
+    restore_site_settings
+    run make install
+    SITE_CHANGED=0
+    require 'default installation carries no ReadWritePaths' \
+        test -z "$(awk -F= '$1 == "ReadWritePaths" {print $2}' "$UNIT_PATH/$SERVICE")"
+    run systemctl start "$SOCKET"
+    rejected 'upload to the retained upload directory is rejected with uploads off' 'error received from server' \
+        "$client" --tftp-timeout 2 --put --remote-file "$stored_name" --local-file "$FIXTURE" "$address" "$port"
+    require 'stored file is unchanged with uploads off' cmp -s "$WORKSPACE/changed" "$STORED"
 }
 
 main "$@"

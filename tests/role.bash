@@ -13,6 +13,7 @@ readonly IMAGE=atftp-role-base:8.10
 readonly PLAY_TIMEOUT=1800
 readonly READY_TIMEOUT=60
 readonly NETWORKS='["192.0.2.0/24","198.51.100.0/24"]'
+readonly UPLOAD_NAME=incoming
 declare -a CONTAINERS=()
 declare PLAY_STATUS=0 PLAY_OUTPUT=''
 
@@ -58,7 +59,7 @@ function inside {
 }
 
 function main {
-    local c1=atftp-role-t1 c2=atftp-role-t2 c3=atftp-role-t3 c4=atftp-role-t4
+    local c1=atftp-role-t1 c2=atftp-role-t2 c3=atftp-role-t3 c4=atftp-role-t4 c5=atftp-role-t5
     local before after rules extra setting value
     require 'docker is available' command -v docker
     require 'ansible-playbook is available' command -v ansible-playbook
@@ -150,8 +151,30 @@ function main {
         require "T3 TFTPD_VERBOSE=$value fails" test "$PLAY_STATUS" -ne 0
         require 'T3 message names TFTPD_VERBOSE' grep -q 'TFTPD_VERBOSE must be an integer from 0 to 7' <<< "$PLAY_OUTPUT"
     done
+    play "$c4" "${extra%\}}"',"TFTPD_UPLOAD":2}'
+    require 'upload switch other than 0 or 1 fails' test "$PLAY_STATUS" -ne 0
+    require 'message names TFTPD_UPLOAD' grep -q 'TFTPD_UPLOAD must be 0 or 1' <<< "$PLAY_OUTPUT"
+    for value in '"a/b"' '".hidden"' '"device1"'; do
+        play "$c4" "${extra%\}}"',"TFTPD_UPLOAD":1,"TFTPD_UPLOAD_DIR":'"$value"'}'
+        require "upload directory name $value fails" test "$PLAY_STATUS" -ne 0
+        require 'message names TFTPD_UPLOAD_DIR' grep -q 'TFTPD_UPLOAD_DIR must be a name' <<< "$PLAY_OUTPUT"
+    done
     require 'T3 no checkout after the invalid runs' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c4"
     require 'T3 no firewalld rule after the invalid runs' test -z "$(inside "$c4" firewall-cmd --zone=public --list-rich-rules)"
+
+    # Uploads on with a non-default directory: the unit line, the directory, and a real upload.
+    start_container "$c5"
+    play "$c5" "${extra%\}}"',"TFTPD_UPLOAD":1,"TFTPD_UPLOAD_DIR":"'"$UPLOAD_NAME"'"}'
+    require 'run with uploads on exits zero' test "$PLAY_STATUS" -eq 0
+    require 'unit permits writes to the configured upload directory' \
+        inside "$c5" grep -qx "ReadWritePaths=/srv/tftp/$UPLOAD_NAME" /etc/systemd/system/atftpd.service
+    require 'upload directory is atftp:atftp 0755' \
+        test "$(inside "$c5" stat -c '%U:%G %a' "/srv/tftp/$UPLOAD_NAME")" = 'atftp:atftp 755'
+    run docker exec "$c5" systemctl start atftpd.socket
+    run docker exec "$c5" /opt/atftp/bin/atftp --tftp-timeout 2 --put --remote-file "$UPLOAD_NAME/probe" \
+        --local-file /opt/atftp/atftpd.conf 127.0.0.1 69
+    require 'upload to the configured directory is stored whole' \
+        inside "$c5" cmp -s /opt/atftp/atftpd.conf "/srv/tftp/$UPLOAD_NAME/probe"
 }
 
 trap cleanup EXIT

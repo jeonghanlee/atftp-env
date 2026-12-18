@@ -31,6 +31,8 @@
       TFTPD_TIMEOUT={{ TFTPD_TIMEOUT }}
       RETRY_TIMEOUT={{ TFTPD_RETRY_TIMEOUT }}
       TFTPD_VERBOSE={{ TFTPD_VERBOSE }}
+      TFTPD_UPLOAD={{ TFTPD_UPLOAD }}
+      TFTPD_UPLOAD_DIR={{ TFTPD_UPLOAD_DIR }}
     mode: "0644"
 
 - name: Fetch the upstream source

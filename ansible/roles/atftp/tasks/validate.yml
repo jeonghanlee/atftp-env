@@ -79,3 +79,19 @@
       - TFTPD_DEVICE_DIRS | map('string') | select('match', '^[A-Za-z0-9_][A-Za-z0-9_-]*$') | list | length == TFTPD_DEVICE_DIRS | length
     quiet: true
     fail_msg: "TFTPD_DEVICE_DIRS must be a list of names made of letters, digits, underscore, and hyphen, without a leading dot."
+
+- name: Require an upload switch of 0 or 1
+  ansible.builtin.assert:
+    that:
+      - TFTPD_UPLOAD | string in ['0', '1']
+    quiet: true
+    fail_msg: "TFTPD_UPLOAD must be 0 or 1."
+
+- name: Require a plain upload directory name that is not a device directory
+  ansible.builtin.assert:
+    that:
+      - TFTPD_UPLOAD_DIR is string
+      - TFTPD_UPLOAD_DIR is match('^[A-Za-z0-9_][A-Za-z0-9_-]*$')
+      - TFTPD_UPLOAD_DIR not in (TFTPD_DEVICE_DIRS | map('string') | list)
+    quiet: true
+    fail_msg: "TFTPD_UPLOAD_DIR must be a name made of letters, digits, underscore, and hyphen, without a leading dot, that is not one of TFTPD_DEVICE_DIRS."

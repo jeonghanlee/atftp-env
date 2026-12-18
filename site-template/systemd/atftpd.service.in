@@ -19,4 +19,5 @@ PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict
 ReadOnlyPaths=@TFTPD_DIR@
+ReadWritePaths=@TFTPD_UPLOAD_PATH@
 UMask=0022

@@ -13,6 +13,10 @@ SRC_PATH:=$(SRC_NAME)-src
 #DOCURL:=https://docs.payara.fish/community/docs/$(SRC_VERSION)/README.html
 DOCURL:=$(SRC_GITURL)
 
+### The one directory a write request may change when TFTPD_UPLOAD is 1
+TFTPD_UPLOAD_PATH:=$(TFTPD_DIR)/$(TFTPD_UPLOAD_DIR)
+TFTPD_UPLOAD_DIR_MODE:=0755
+
 # These allow developers to override the variable
 -include $(TOP)/../CONFIG_VARS.local
 -include $(TOP)/configure/CONFIG_VARS.local

@@ -36,6 +36,7 @@ conf.systemd0: $(SYSTEMD_FILENAME).in
 				-e "s|@USERID@|$(USERID)|g" \
 				-e "s|@GROUPID@|$(GROUPID)|g" \
 				-e "s|@TFTPD_DIR@|$(TFTPD_DIR)|g" \
+				$(if $(filter 1,$(TFTPD_UPLOAD)),-e "s|@TFTPD_UPLOAD_PATH@|$(TFTPD_UPLOAD_PATH)|g",-e "/@TFTPD_UPLOAD_PATH@/d") \
                 < $< > $(basename $<)
 
 conf.systemd0.show: $(SYSTEMD_FILENAME).in

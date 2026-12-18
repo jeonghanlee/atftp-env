@@ -5,7 +5,7 @@ reinstall: uninstall install
 install: service.setup src_install conf_install sd_install sd_reload sd_enable
 	$(QUIET)printf '%s\n' 'Installed. Start the socket with: make sd_start'
 
-## Create the service account and prepare the TFTP directory
+## Create the service account, the TFTP directory, and the upload directory when uploads are on
 service.setup:
 	$(QUIET)getent group "$(GROUPID)" >/dev/null || $(SUDO) groupadd --system "$(GROUPID)"
 	$(QUIET)getent passwd "$(USERID)" >/dev/null || $(SUDO) useradd --system --gid "$(GROUPID)" --home-dir "$(TFTPD_DIR)" --no-create-home --shell /sbin/nologin "$(USERID)"
@@ -13,6 +13,11 @@ service.setup:
 	$(QUIET)test "$$(getent group "$(GROUPID)" | cut -d: -f3)" -ne 0
 	$(QUIET)test ! -L "$(TFTPD_DIR)"
 	$(QUIET)$(SUDO) $(INSTALL) -d -o root -g "$(GROUPID)" -m "$(TFTPD_DIR_MODE)" "$(TFTPD_DIR)"
+ifeq ($(TFTPD_UPLOAD),1)
+	$(QUIET)printf '%s\n' "$(TFTPD_UPLOAD_DIR)" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9_-]*'
+	$(QUIET)test ! -L "$(TFTPD_UPLOAD_PATH)"
+	$(QUIET)$(SUDO) $(INSTALL) -d -o "$(USERID)" -g "$(GROUPID)" -m "$(TFTPD_UPLOAD_DIR_MODE)" "$(TFTPD_UPLOAD_PATH)"
+endif
 
 ## Verify the installed account, ownership, directory policy, and systemd units
 service.check:
@@ -20,13 +25,18 @@ service.check:
 	$(QUIET)test "$$(getent group "$(GROUPID)" | cut -d: -f3)" -ne 0
 	$(QUIET)test "$$(stat -c '%U:%G' "$(TFTPD_DIR)")" = "root:$(GROUPID)"
 	$(QUIET)test "$$(stat -c '%a' "$(TFTPD_DIR)")" = "$(patsubst 0%,%,$(TFTPD_DIR_MODE))"
+ifeq ($(TFTPD_UPLOAD),1)
+	$(QUIET)test ! -L "$(TFTPD_UPLOAD_PATH)"
+	$(QUIET)test "$$(stat -c '%U:%G' "$(TFTPD_UPLOAD_PATH)")" = "$(USERID):$(GROUPID)"
+	$(QUIET)test "$$(stat -c '%a' "$(TFTPD_UPLOAD_PATH)")" = "$(patsubst 0%,%,$(TFTPD_UPLOAD_DIR_MODE))"
+endif
 	$(QUIET)test -z "$$(find "$(INSTALL_LOCATION)" -xdev \( ! -user root -o ! -group root \) -print -quit)"
 	$(QUIET)test -z "$$(find "$(INSTALL_LOCATION)" -xdev ! -type l -perm /022 -print -quit)"
 	$(QUIET)test -x "$(INSTALL_LOCATION)/bin/atftp"
 	$(QUIET)test -x "$(INSTALL_LOCATION)/sbin/atftpd"
 	$(QUIET)test -r "$(INSTALL_LOCATION)/$(APPNAME_CONF)"
 	$(QUIET)systemd-analyze verify "$(SYSTEMD_PATH)/$(SYSTEMD_FILENAME)" "$(SYSTEMD_PATH)/$(SYSTEMD_SOCKET)"
-	$(QUIET)$(SUDO) /bin/bash -p ./bin/check-service.bash "$(SYSTEMD_PATH)/$(SYSTEMD_FILENAME)" "$(SYSTEMD_PATH)/$(SYSTEMD_SOCKET)" "$(USERID)" "$(GROUPID)" "$(TFTPD_DIR)" "$(INSTALL_LOCATION)" "$(APPNAME_CONF)" "$(TFTPD_ADDRESS):$(TFTPD_PORT)" "$(SYSTEMD_RELOAD)" "$(TFTPD_OPTIONS)"
+	$(QUIET)$(SUDO) /bin/bash -p ./bin/check-service.bash "$(SYSTEMD_PATH)/$(SYSTEMD_FILENAME)" "$(SYSTEMD_PATH)/$(SYSTEMD_SOCKET)" "$(USERID)" "$(GROUPID)" "$(TFTPD_DIR)" "$(INSTALL_LOCATION)" "$(APPNAME_CONF)" "$(TFTPD_ADDRESS):$(TFTPD_PORT)" "$(SYSTEMD_RELOAD)" "$(TFTPD_OPTIONS)" "$(if $(filter 1,$(TFTPD_UPLOAD)),$(TFTPD_UPLOAD_PATH))"
 	$(QUIET)systemctl is-enabled "$(SYSTEMD_SOCKET)"
 	$(QUIET)printf '%s\n' 'PASS: installed service configuration'
 

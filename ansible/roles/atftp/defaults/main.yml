@@ -18,6 +18,8 @@ TFTPD_MAXTHREAD: 100
 TFTPD_TIMEOUT: 300
 TFTPD_RETRY_TIMEOUT: 5
 TFTPD_VERBOSE: 100
+TFTPD_UPLOAD: 0
+TFTPD_UPLOAD_DIR: upload
 
 # Source of the Make rules and the checkout location on the target host.
 atftp_repo_url: https://github.com/jeonghanlee/atftp-env.git
