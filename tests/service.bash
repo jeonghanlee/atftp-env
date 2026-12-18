@@ -51,9 +51,10 @@ function main {
         capture systemctl is-system-running
         state=$RUN_OUTPUT
         [[ $state == running || $state == degraded ]] && break
-        require 'systemd becomes ready before the deadline' test "$SECONDS" -lt "$deadline"
+        (( SECONDS < deadline )) || break
         sleep 0.2
     done
+    require 'systemd becomes ready before the deadline' grep -qxE 'running|degraded' <<< "$state"
     run systemctl show "$SERVICE" --property=User --value
     user=$RUN_OUTPUT
     run systemctl show "$SERVICE" --property=Group --value
