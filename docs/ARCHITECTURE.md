@@ -2,7 +2,7 @@
 
 ## Service and transfer model
 
-Advanced TFTP 0.8.1 serves files from a root-managed directory on Rocky Linux 8.10 and 10.2. systemd supplies the UDP socket and service identity. Uploads are prohibited by the service's read-only filesystem view.
+Advanced TFTP 0.8.1 serves files from a root-managed directory on Rocky Linux 8.10 and 10.2. systemd supplies the UDP socket and service identity. By default the service's read-only filesystem view prohibits uploads. The `TFTPD_UPLOAD` setting permits them into one directory.
 
 ## Source and provisioning flow
 
@@ -37,7 +37,7 @@ The default socket listens on all IPv4 interfaces at UDP port 69. TFTP transfers
 
 `atftpd.socket` owns the listening endpoint and is enabled for boot. `atftpd.service` consumes the socket through standard input and runs with explicit `User` and `Group` settings. The server uses its inetd-compatible mode; `--daemon`, `--user`, `--group`, and `--port` are not included in the service options.
 
-The service uses `NoNewPrivileges`, `ProtectSystem=strict`, `ReadOnlyPaths` for its TFTP directory, `ProtectHome`, and `PrivateTmp`. A writable file inside the TFTP directory remains read-only inside the service. Published symlinks must not point outside the intended data directory; the server is not a chroot environment.
+The service uses `NoNewPrivileges`, `ProtectSystem=strict`, `ReadOnlyPaths` for its TFTP directory, `ProtectHome`, and `PrivateTmp`. A writable file inside the TFTP directory remains read-only inside the service. With `TFTPD_UPLOAD=1` the unit also carries `ReadWritePaths` for the upload directory, the one place where the server can write; see the [upload directory exception](PERMISSIONS.md#upload-directory-exception-and-limits). Published symlinks must not point outside the intended data directory; the server is not a chroot environment.
 
 Programs and configuration remain root-owned. Installation creates the service identity and data directory before installing units. Uninstall preserves published data and the service identity.
 

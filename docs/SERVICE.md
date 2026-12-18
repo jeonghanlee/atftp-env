@@ -13,6 +13,8 @@ Create `configure/CONFIG_SITE.local` for site overrides before installation. Ins
 | GROUPID | atftp | Unprivileged service group |
 | TFTPD_DIR | /srv/tftp | Published file directory |
 | TFTPD_DIR_MODE | 0755 | Root-owned directory permissions |
+| TFTPD_UPLOAD | 0 | `1` permits write requests to the upload directory; `0` refuses every write request |
+| TFTPD_UPLOAD_DIR | upload | Name of the upload directory directly below `TFTPD_DIR`: letters, digits, underscores, and hyphens, without a leading hyphen |
 | TFTPD_ADDRESS | 0.0.0.0 | IPv4 listening address |
 | TFTPD_PORT | 69 | UDP listening port |
 | TFTPD_TIMEOUT | 300 | Server idle timeout in seconds |
@@ -24,13 +26,15 @@ Create `configure/CONFIG_SITE.local` for site overrides before installation. Ins
 
 Source version overrides belong in `configure/RELEASE.local`. The [directory access reference](PERMISSIONS.md) defines account preparation, ownership, and publication responsibilities.
 
+After you change `TFTPD_UPLOAD` or `TFTPD_UPLOAD_DIR`, run `make install` and then `make sd_restart`. A server that started before the change keeps its earlier behavior until that restart: it accepts write requests after a change to `0` and refuses them after a change to `1`. With `TFTPD_UPLOAD=0`, an existing upload directory and its files stay in place. The [directory access reference](PERMISSIONS.md#upload-directory-exception-and-limits) defines what a write request can change.
+
 The default endpoint is IPv4. Configure a specific IPv4 address with `TFTPD_ADDRESS` when required. Local paths and identity names must be valid for Make, shell commands, and systemd; use paths without whitespace or template delimiter characters.
 
 ## Service control reference
 
 | Target | Result |
 | --- | --- |
-| `service.setup` | Create missing identity entries and prepare the data directory |
+| `service.setup` | Create missing identity entries and prepare the data directory; with `TFTPD_UPLOAD=1`, create the upload directory |
 | `service.check` | Inspect installed options and policy, effective command and socket endpoint, actual running arguments, UID/GID and data mounts, and boot enablement |
 | `sd_start` | Reload systemd and start the socket |
 | `sd_stop` | Stop socket and server; fail on stop errors or a unit that remains active |
@@ -53,7 +57,7 @@ The installed `OPTIONS` assignment must match the resolved site configuration an
 
 Use one single-quoted or double-quoted `OPTIONS` assignment matching the generated value; the check reads configuration as data without executing it. The socket's `Service` setting and effective `Triggers` must identify the approved service. Program symlink targets and their parent directories must be root-owned without group or world write access. A running executable that differs from the installed file, or another process retaining the server socket, fails the live check.
 
-The service profile prohibits explicit `ReadWritePaths`, writable `BindPaths`, `TemporaryFileSystem`, `RootDirectory`, and `RootImage` overrides. `PrivateTmp` supplies the service's temporary storage. Installation checks reject these overrides in the installed unit and live configuration. Active servers must also have the configured process identity and read-only mounts covering the published directory and its descendants. Runtime inspection requires sudo and changes no state. A process transition fails verification; repeat the check after the unit reaches a stable state.
+The service profile prohibits writable `BindPaths`, `TemporaryFileSystem`, `RootDirectory`, and `RootImage` overrides. With `TFTPD_UPLOAD=0` it prohibits every explicit `ReadWritePaths` value. With `TFTPD_UPLOAD=1` it requires exactly one `ReadWritePaths` value, the upload directory. `PrivateTmp` supplies the service's temporary storage. Installation checks reject every other value and each prohibited override in the installed unit and live configuration. Active servers must also have the configured process identity and read-only mounts covering the published directory and its descendants. With `TFTPD_UPLOAD=1` the upload directory is the one writable mount among them; a running server without that mount fails the check until the service restarts. Runtime inspection requires sudo and changes no state. A process transition fails verification; repeat the check after the unit reaches a stable state.
 
 ## Related operating boundaries
 

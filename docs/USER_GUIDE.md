@@ -33,7 +33,7 @@ Manage published files and the socket-activated server through the installed Mak
    sudo install -o root -g root -m 644 firmware.bin /srv/tftp/firmware.bin
    ```
 
-   Apply the [publication rules](PERMISSIONS.md#publication-rules). To keep earlier versions available for rollback, follow the [publication procedure](PUBLISH.md) instead; it needs no maintenance stop. TFTP uploads and overwrites are prohibited.
+   Apply the [publication rules](PERMISSIONS.md#publication-rules). To keep earlier versions available for rollback, follow the [publication procedure](PUBLISH.md) instead; it needs no maintenance stop. A TFTP client cannot overwrite a published file. By default the server refuses every TFTP upload; with `TFTPD_UPLOAD=1` it stores uploads only in the [upload directory](PERMISSIONS.md#upload-directory-exception-and-limits).
 
 3. For scenarios that retain the installed service, inspect both unit states after the action:
 

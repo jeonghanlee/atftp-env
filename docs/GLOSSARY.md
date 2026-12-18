@@ -19,3 +19,4 @@ These terms describe the service, verification interfaces, and planned monitorin
 | Transfer port | A server-selected UDP port used for a TFTP transfer after the initial request. |
 | UDP | User Datagram Protocol, the transport used by TFTP. |
 | UID | User ID: the numeric identity of a Unix user. |
+| Upload directory | The one directory directly below the published root, named by `TFTPD_UPLOAD_DIR`, in which the server stores client uploads when `TFTPD_UPLOAD` is `1`. |
