@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M18 (load test with uploads on) is In progress: its plan is accepted and its implementation is authorized (2026-12-19); steps 1 to 8 are done and T1 to T3 passed (the changes of `tests/loadgen.bash` and `docs/CAPACITY_PLAN.md` are not committed); a second-person pass on the changed sentences of `docs/CAPACITY_PLAN.md`, the commit with its landing evidence, and the Closure Evidence remain. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record), see the detail of M14. M4 (EPICS IOC monitoring design) is Ready and has no accepted plan. M13 (load test execution) is Complete; its test settings are still on the test server and the client hosts, see its Closure Evidence. M15 waits for its condition, M6 waits for G1, and M16 waits for G3. M5, M9, M8, M10, M11, M12, M14, and G2 are Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, M4 (EPICS IOC monitoring design) is Ready and has no accepted plan. M13 (load test execution) and M18 (load test with uploads on) are Complete; the test settings of both are still on the test server and the client hosts, see the Closure Evidence of M13, and are removed when no further test uses the test machines (valid until 2026-12-22T02:00:00Z (2026-12-21 18:00 PST)). The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M15 waits for its condition, M6 waits for G1, and M16 waits for G3. M5, M9, M8, M10, M11, M12, M14, and G2 are Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits bb2111a, d91195c, and b582cc5. Container results do not establish production-host acceptance or concurrent-device capacity. The commit numbers in this document name commits of the history as rewritten on 2026-12-16. The number dae25fe in the file name and in the Origin lines is a name only; the commit it named now has the number 8a9fbc2.
 
@@ -33,7 +33,7 @@ This document separates implemented behavior, observed verification, and propose
 | M12 | Role settings for the thread limit, timeouts, and log verbosity | Milestone | Complete | No | M9, D22 | The role sets the thread limit, both timeouts, and the log verbosity from settings, rejects invalid values before any change, and keeps today's configuration when none is set. [Detail](#m12---role-settings-for-the-thread-limit-timeouts-and-log-verbosity). |
 | M13 | Boot capacity load test execution | Milestone | Complete | No | M5, D18, D19, D20, D21 | The scenarios of `docs/CAPACITY_PLAN.md` are run and the records of every run exist, except as decided in its Closure Evidence for the option variation and the calibration runs. [Detail](#m13---boot-capacity-load-test-execution). |
 | M14 | Upload on and off server setting | Milestone | Complete | No | M5, D21, D23, D24, D25, D26 | A server setting turns the upload on and off under a write restriction, off by default. [Detail](#m14---upload-on-and-off-server-setting). |
-| M18 | Boot capacity load test with uploads on | Milestone | In progress | No | M14, D19, D20, D21 | The upload scenario of `docs/CAPACITY_PLAN.md` is run with uploads on, and every uploaded file is compared with the file sent. [Detail](#m18---boot-capacity-load-test-with-uploads-on). |
+| M18 | Boot capacity load test with uploads on | Milestone | Complete | No | M14, D19, D20, D21 | The upload scenario of `docs/CAPACITY_PLAN.md` is run with uploads on, and every uploaded file is compared with the file sent. [Detail](#m18---boot-capacity-load-test-with-uploads-on). |
 | M15 | Multicast boot evaluation | Milestone | Conditional | No | none | Evaluated when support in the devices and the network is established. [Detail](#m15---multicast-boot-evaluation). |
 | G3 | Device addresses for the allowed sources | External gate | Open | No | none | The controls network owner names the record that gives the addresses of the PSC and BLM boot clients. [Detail](#g3---device-addresses-for-the-allowed-sources). |
 | M16 | Allowed sources for the production devices | Milestone | Blocked | No | G3 | The allowed-source setting holds the addresses of the PSC and BLM boot clients, a listed device downloads a published file, and an unlisted source is refused. [Detail](#m16---allowed-sources-for-the-production-devices). |
@@ -1032,7 +1032,7 @@ Not established here: the on state on a host with SELinux in enforcing mode, whi
 Origin: dae25fe / M18
 Identity History: none
 GitHub Issue: none
-Status: In progress
+Status: Complete
 
 ##### Summary
 
@@ -1124,7 +1124,13 @@ Size: one read of the server state; one change of `tests/loadgen.bash`; T1 with 
 
 ##### Closure Evidence
 
-None.
+Completed 2026-12-19. Deliverables: the options `--upload-dir` and `--server-root` and the mode `uploads` of `tests/loadgen.bash`, the sentences of `docs/CAPACITY_PLAN.md` that name the upload setting and its write restriction, and the progress and the results of T1 to T3 in this record, all landed in commit 6020b7a. Observed 2026-12-19T20:10Z (2026-12-19 12:10 PST) after `git fetch`: `HEAD` and `origin/master` are both 6020b7a (`git rev-parse HEAD origin/master`), and the blob of `tests/loadgen.bash` at that commit is d488706, the blob that the runs of T1 to T3 used. T1 to T3 passed.
+
+On the push of commit 6020b7a, run 50533839379 of the Rocky 8.10 workflow and run 50533839364 of the Rocky 10.2 workflow end with success, and run 50533839387 builds and deploys the operator manual. The second-person passes on the changed sentences of `docs/CAPACITY_PLAN.md` and on the progress and result text of this record, made before that commit, ended with no finding that changes a reader's result: the first pass found two defects in the entry point, which were corrected, and the repeat found none.
+
+Result: with uploads on, no client failed in the 6 runs of T3, every PSC upload was accepted, and the server held a file with the SHA-256 of the file each PSC sent. The slowest client took 2.26, 2.02, and 2.45 s at 80 clients and 10.62, 11.19, and 10.57 s at 400 clients, against the pass line of 60 s, and no run came near it, so no written analysis is due. SELinux in enforcing mode permitted the write, with no AVC record.
+
+Not established here: the cause of the longest upload, 5069 ms in the third run at 400 clients; the behavior of real devices (M6); the role on Rocky 10.2 with uploads on; and the `error` answer of the upload option and the `each` mode, which no run used. The test settings that these runs added to the machines are listed in the Closure Evidence of M13.
 
 #### M15 - Multicast boot evaluation
 
