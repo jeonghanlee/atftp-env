@@ -28,7 +28,7 @@ Each client fetches its files one after another; the server sees many clients at
 | PSC, firmware update off | boot script, bitstream, firmware program | about 8 MiB |
 | PSC, firmware update on | the three files above, boot image, environment | about 9 MiB |
 
-At the end of its boot a PSC uploads a small text file of register values, named by its own address and overwritten at each boot. The upload is measured when uploads are on; the server setting that turns them on and off is separate work, and the shipped service is download-only.
+At the end of its boot a PSC uploads a small text file of register values, named by its own address and overwritten at each boot. The upload is measured when uploads are on. The setting `TFTPD_UPLOAD` turns them on and off and defaults to off, so the shipped service is download-only; with it on, the server accepts a write request only to the upload directory `TFTPD_UPLOAD_DIR`.
 
 The device mix is mostly PSC with a few BLM. A mixed load at N clients has about 5 percent BLM rounded to a whole client and at least 1, for example 20 BLM among 400 clients, and the other clients are PSC with the firmware update on, the heavier case. The exact device counts are kept in the owner's records.
 
@@ -89,8 +89,8 @@ Each scenario has inputs, environment, observation, and expected result. No scen
 
 ### PSC upload
 
-- Inputs: the mixed profile at 80 and 400 clients with the PSC upload attempted by every PSC at the end of its boot, with uploads off on the shipped download-only server. The same runs with uploads on are made only after the server setting that turns uploads on exists.
-- Environment: as above. With uploads off, the shipped server refuses the write request.
+- Inputs: the mixed profile at 80 and 400 clients with the PSC upload attempted by every PSC at the end of its boot, with uploads off on the shipped download-only server. The same runs with uploads on use `TFTPD_UPLOAD` 1, and each PSC sends its file into the upload directory.
+- Environment: as above. With uploads off, the default, the server refuses the write request.
 - Observation: the answer to the write request and its time, the boot going on after the refusal, and the time of every client; with uploads on, also the SHA-256 of every uploaded file.
 - Expected result: with uploads off, each PSC completes after its last download and the refused upload is recorded with its time. With uploads on, the completion rule includes the upload. The register dump of a PSC is lost when uploads are off, and this is stated in the results.
 
@@ -140,5 +140,4 @@ Device acceptance needs access to representative devices of each type and their 
 The following work is not part of this plan and is registered separately:
 
 - Execution of the scenarios above, which needs the client hosts and a load generator.
-- A server setting that turns uploads on and off. Its name and its write restriction are not yet decided, and it must be reconciled with the published-tree policy, under which no file has a group or other write bit.
 - Multicast boot, evaluated only when device and network support is established.

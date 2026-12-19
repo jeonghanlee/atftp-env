@@ -17,7 +17,7 @@ declare SERVER='' PORT=69 PROFILE='' CLIENTS='' RUN='' OUT='' EXPECTED_FILE=''
 declare CLIENT=$DEFAULT_CLIENT BLKSIZE=1468 TFTP_TIMEOUT=5 WINDOW_MS=0 LEAD_S=20
 declare HOST_NAME='' START_MS='' FIRST_INDEX=0 TOTAL='' RECORDS='' WORKDIR=''
 declare NETNS_BASE='' NETNS_PREFIX=24 NETNS_MODE=each NETNS_SLOT=0 PARENT=eth0 USER_NAME='' SERVER_SSH=''
-declare SERVER_DIR='' SERVER_PID='' CAPTURE='' CAPTURE_PID='' UPLOAD=''
+declare SERVER_DIR='' SERVER_PID='' CAPTURE='' CAPTURE_PID='' UPLOAD='' UPLOAD_DIR='' SERVER_ROOT=/srv/tftp UPLOADS_DIR=''
 declare -a HOSTS=() ARGS=() REMOTE_DIRS=() COUNTS=() FIRSTS=() SAMPLE_PIDS=() NS_DOWN_DONE=()
 
 function fail {
@@ -30,12 +30,14 @@ function usage {
 Usage:
   loadgen.bash client --server HOST --profile NAME --clients N --run RUN --out DIR \
       --expected FILE --start-ms EPOCH_MS [--total N] [--first-index N] [--window-ms MS] \
-      [--port PORT] [--client PATH] [--blksize N] [--tftp-timeout SEC] [--netns-base ADDRESS] [--upload yes]
+      [--port PORT] [--client PATH] [--blksize N] [--tftp-timeout SEC] [--netns-base ADDRESS] \
+      [--upload yes [--upload-dir NAME]]
   loadgen.bash launch --host USER@HOST [--host USER@HOST ...] --server HOST --profile NAME \
       --clients N --run RUN --out DIR --expected FILE [--lead-s SEC] [--window-ms MS] \
       [--port PORT] [--client PATH] [--blksize N] [--tftp-timeout SEC] \
       [--netns-base ADDRESS] [--netns-prefix LEN] [--netns-mode each|shared] [--parent INTERFACE] \
-      [--server-ssh USER@HOST] [--capture yes] [--upload yes]
+      [--server-ssh USER@HOST] [--capture yes] [--upload yes [--upload-dir NAME] [--server-root DIR]]
+  loadgen.bash uploads --dir DIR
   loadgen.bash ns-up --clients N --first-index N --netns-base ADDRESS [--netns-prefix LEN] \
       [--netns-mode each|shared] [--parent INTERFACE]
   loadgen.bash ns-down --clients N --first-index N [--netns-mode each|shared]
@@ -44,6 +46,12 @@ Usage:
 Profiles: blm, psc-off, psc-on, and mixed (every 20th client is a BLM, the others are psc-on).
 Launch also records one sample file per client host and, with --server-ssh, for the server.
 Times are Unix epoch milliseconds.
+With --upload yes a PSC sends a register file after its downloads. The remote name is
+NAME/register-dump-INDEX.txt with --upload-dir, and loadtest/register-dump-INDEX.txt without it. The first
+line of the file names the run, so the files of two runs differ. The mode uploads prints one line, the
+SHA-256 and the name, for every register-dump-*.txt in DIR. With --server-ssh and --upload-dir, launch runs
+it on the server in SERVER_ROOT/NAME (--server-root, default /srv/tftp) after the clients end and stores the
+output as RUN.server.uploads.tsv.
 With --netns-base and the mode each, client number I runs in its own network namespace lgI with the
 address ADDRESS + I, so the server sees one source address per client; the subnet must hold that many
 addresses. With the mode shared, every client of a host runs in one namespace with the address
@@ -89,6 +97,9 @@ function parse_options {
             --server-ssh) SERVER_SSH=$2 ;;
             --capture) CAPTURE=$2 ;;
             --upload) UPLOAD=$2 ;;
+            --upload-dir) UPLOAD_DIR=$2 ;;
+            --server-root) SERVER_ROOT=$2 ;;
+            --dir) UPLOADS_DIR=$2 ;;
             --parent) PARENT=$2 ;;
             --host) HOSTS+=("$2") ;;
             *) fail "Unknown argument: $option" ;;
@@ -123,6 +134,11 @@ function check_common {
     if [[ -n $UPLOAD && $UPLOAD != yes ]]; then
         fail '--upload takes the value yes'
     fi
+    if [[ -n $UPLOAD_DIR ]]; then
+        [[ $UPLOAD == yes ]] || fail '--upload-dir needs --upload yes'
+        [[ $UPLOAD_DIR =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] || fail '--upload-dir must be one plain directory name'
+    fi
+    check_safe --server-root "$SERVER_ROOT"
     [[ -f $EXPECTED_FILE && -r $EXPECTED_FILE ]] || fail "Cannot read expected file: $EXPECTED_FILE"
     check_safe --client "$CLIENT"
     check_safe --expected "$(basename -- "$EXPECTED_FILE")"
@@ -261,7 +277,7 @@ function profile_of {
 }
 
 function fetch_profile {
-    local index=$1 offset=$2 recv rel start end status digest match note output space=$1 profile dump line
+    local index=$1 offset=$2 recv rel start end status digest match note output space=$1 profile dump line target
     local -a files wrap=()
     profile=$(profile_of "$index")
     read -ra files <<< "${PROFILES[$profile]}"
@@ -291,23 +307,25 @@ function fetch_profile {
         printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$RUN" "$HOST_NAME" "$index" "$rel" \
             "$start" "$end" "$status" "${digest:--}" "$match" "${note:0:$NOTE_LIMIT}" >> "$RECORDS"
     done
-    # At the end of its boot a PSC sends a small file of register values. The row records the answer of
-    # the server: refused (an error message came back), accepted, or error (no answer). The client time
-    # of the downloads does not include this row.
+    # At the end of its boot a PSC sends a small file of register values to the upload directory when
+    # one is given and to the published directory otherwise. The row records the answer of the server:
+    # refused (an error message came back), accepted, or error (no answer). The client time of the
+    # downloads does not include this row.
     if [[ $UPLOAD == yes && $profile != blm ]]; then
         dump="$WORKDIR/dump-$index.txt"
         {
-            printf 'register dump of client %s\n' "$index"
+            printf 'register dump of run %s client %s\n' "$RUN" "$index"
             for line in {0..31}; do
                 printf 'R%s=0x%08x\n' "$line" $(( (index + 1) * 65537 + line ))
             done
         } > "$dump"
         read -r digest _ < <(sha256sum -- "$dump")
+        target="${UPLOAD_DIR:-$PUBLISHED_DIR}/register-dump-$index.txt"
         status=0
         start=$(now_ms)
         output=$(timeout "$FILE_TIMEOUT" "${wrap[@]}" "$CLIENT" --tftp-timeout "$TFTP_TIMEOUT" \
             --option "blksize $BLKSIZE" --put --local-file "$dump" \
-            --remote-file "$PUBLISHED_DIR/register-dump-$index.txt" "$SERVER" "$PORT" 2>&1) || status=$?
+            --remote-file "$target" "$SERVER" "$PORT" 2>&1) || status=$?
         end=$(now_ms)
         rm -f -- "$dump"
         if (( status == 0 )); then
@@ -367,6 +385,19 @@ function run_client_mode {
         exit 1
     fi
     rmdir -- "$WORKDIR"
+}
+
+# Prints the SHA-256 and the name, separated by a tab, of every register-dump-*.txt in the directory
+# named by --dir, in the order of the names, and nothing when there is none.
+function uploads_mode {
+    local file digest
+    [[ -n $UPLOADS_DIR ]] || { usage >&2; fail '--dir is required'; }
+    [[ -d $UPLOADS_DIR && -r $UPLOADS_DIR ]] || fail "Cannot read directory: $UPLOADS_DIR"
+    for file in "$UPLOADS_DIR"/register-dump-*.txt; do
+        [[ -f $file ]] || continue
+        read -r digest _ < <(sha256sum -- "$file")
+        printf '%s\t%s\n' "$digest" "${file##*/}"
+    done
 }
 
 # Writes one line per second to the file named by --out until it is killed: the time, the CPU
@@ -548,7 +579,8 @@ function launch_mode {
 --profile $PROFILE --clients ${COUNTS[i]} --run $RUN --out . --expected $(basename -- "$EXPECTED_FILE") \
 --start-ms $(( start_ms + offsets[i] )) --total $CLIENTS --first-index ${FIRSTS[i]} --window-ms $WINDOW_MS \
 --client $CLIENT --blksize $BLKSIZE --tftp-timeout $TFTP_TIMEOUT \
-${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE} ${UPLOAD:+--upload $UPLOAD}" &
+${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE} ${UPLOAD:+--upload $UPLOAD} \
+${UPLOAD_DIR:+--upload-dir $UPLOAD_DIR}" &
         pids+=($!)
     done
     for (( i = 0; i < count; i++ )); do
@@ -592,6 +624,12 @@ ${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE} ${UPLOAD:+--upl
         remote_run "${HOSTS[i]}" "rm -rf -- ${REMOTE_DIRS[i]}"
     done
     if [[ -n $SERVER_SSH ]]; then
+        # The files the server holds are read when the clients have ended and before the work directory
+        # that holds this script is removed.
+        if [[ -n $UPLOAD_DIR ]]; then
+            remote_run "$SERVER_SSH" "cd $SERVER_DIR && bash ./$(basename -- "$0") uploads --dir $SERVER_ROOT/$UPLOAD_DIR" \
+                > "$OUT/$RUN.server.uploads.tsv" || failed=1
+        fi
         remote_run "$SERVER_SSH" "sudo journalctl -u atftpd.service --since @$(( start_ms / 1000 - 5 )) \
 --until @$(( $(now_ms) / 1000 + 2 )) --no-pager" > "$OUT/$RUN.server.log" || failed=1
         scp -q -o BatchMode=yes -- "$SERVER_SSH:$SERVER_DIR/samples.tsv" "$OUT/$RUN.server.samples.tsv" || failed=1
@@ -609,6 +647,7 @@ ${NETNS_BASE:+--netns-base $NETNS_BASE --netns-mode $NETNS_MODE} ${UPLOAD:+--upl
             "$BLKSIZE" "$TFTP_TIMEOUT" "$WINDOW_MS" "$start_ms"
         printf 'netns_base\t%s\nnetns_prefix\t%s\nnetns_mode\t%s\n' "${NETNS_BASE:-none}" "$NETNS_PREFIX" "$NETNS_MODE"
         printf 'upload\t%s\n' "${UPLOAD:-no}"
+        printf 'upload_dir\t%s\n' "${UPLOAD_DIR:-none}"
     } > "$OUT/$RUN.settings.tsv"
     printf '[DONE] run %s: %s clients on %s hosts; records in %s\n' "$RUN" "$CLIENTS" "$count" "$OUT"
 }
@@ -617,7 +656,7 @@ function main {
     local mode=${1:-}
     case "$mode" in
         -h|--help|'') usage; return ;;
-        client|launch|ns-up|ns-down|sample) shift ;;
+        client|launch|ns-up|ns-down|sample|uploads) shift ;;
         *) fail "Unknown mode: $mode" ;;
     esac
     ARGS=("$@")
@@ -629,6 +668,7 @@ function main {
         ns-up) ns_up_mode ;;
         ns-down) ns_down_mode ;;
         sample) sample_mode ;;
+        uploads) uploads_mode ;;
     esac
 }
 
