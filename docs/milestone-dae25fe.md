@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M4 (EPICS IOC monitoring design) is Ready and has no accepted plan. M13 (load test execution) and M18 (load test with uploads on) are Complete; the test settings of both are still on the test server and the client hosts, see the Closure Evidence of M13, and are removed when no further test uses the test machines (valid until 2026-12-22T02:00:00Z (2026-12-21 18:00 PST)). The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M15 waits for its condition, M6 waits for G1, and M16 waits for G3. M5, M9, M8, M10, M11, M12, M14, and G2 are Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, M4 (EPICS IOC monitoring design) is In progress; its plan is accepted and its implementation is authorized (2026-12-20). Steps 1 to 3 of the plan are written in `docs/IOC_MONITORING.md`; T1 (design review) has not run. M13 (load test execution) and M18 (load test with uploads on) are Complete; the test settings of both are still on the test server and the client hosts, see the Closure Evidence of M13, and are removed when no further test uses the test machines (valid until 2026-12-22T02:00:00Z (2026-12-21 18:00 PST)). The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M15 waits for its condition, M6 waits for G1, and M16 waits for G3. M5, M9, M8, M10, M11, M12, M14, and G2 are Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits bb2111a, d91195c, and b582cc5. Container results do not establish production-host acceptance or concurrent-device capacity. The commit numbers in this document name commits of the history as rewritten on 2026-12-16. The number dae25fe in the file name and in the Origin lines is a name only; the commit it named now has the number 8a9fbc2.
 
@@ -20,7 +20,7 @@ This document separates implemented behavior, observed verification, and propose
 | M1 | Download-only service baseline | Milestone | Complete | No | none | Implemented service and Bash verification; container checks passed. [Detail](#m1---download-only-service-baseline). |
 | M2 | Document and prepare baseline commit | Milestone | Complete | No | M1 | Baseline documentation and commit preparation completed; three commits published on 2026-10-10. [Detail](#m2---document-and-prepare-baseline-commit). |
 | M3 | Published directory policy | Milestone | Complete | No | D9, D10 | Reviewable policy defines ownership, publication, and recursive checks. [Detail](#m3---published-directory-policy). |
-| M4 | EPICS IOC monitoring design | Milestone | Not started | Yes | none | Reviewable design defines real TFTP probes, PVs, alarms, and failure tests. [Detail](#m4---epics-ioc-monitoring-design). |
+| M4 | EPICS IOC monitoring design | Milestone | In progress | No | none | Reviewable design defines real TFTP probes, PVs, alarms, and failure tests. [Detail](#m4---epics-ioc-monitoring-design). |
 | M5 | Concurrent boot capacity plan | Milestone | Complete | No | D18, D19, D20, D21 | Approved measurement criteria and repeatable real-client load procedure. [Detail](#m5---concurrent-boot-capacity-plan). |
 | G1 | Representative device information and access | External gate | Open | No | none | Device owners provide boot information and access to representative BLM and PSC devices. [Detail](#g1---representative-device-information-and-access). |
 | M6 | U-Boot device acceptance | Milestone | Blocked | No | G1 | Actual downloads, boot, and recovery meet device-specific criteria. [Detail](#m6---u-boot-device-acceptance). |
@@ -258,7 +258,7 @@ Completed 2026-12-09. Deliverables: `docs/PERMISSIONS.md` (publication rules and
 Origin: dae25fe / M4
 Identity History: none
 GitHub Issue: none
-Status: Not started
+Status: In progress
 
 ##### Summary
 
@@ -278,32 +278,36 @@ Out of scope: Assuming a successful download proves disk capacity or internal pr
 
 ##### Dependencies And Decisions
 
-None. Repository placement, implementation approach, PV names, and alarm thresholds remain design choices.
+None. PV names and alarm thresholds remain design choices. Repository placement and implementation approach are not part of this work; they are assigned as separate work after the design review.
 
 ##### Implementation Plan
 
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
+Plan Status: accepted
+Plan Acceptance: 2026-12-20, owner acceptance of this plan in session
+Implementation Authorization: 2026-12-20, owner authorization of this plan in session
 Superseded Plan Artifacts: none
 
 The steps below are proposals; listing them does not authorize implementation.
 
-1. Specify the download probe and its observable results.
-2. Define PVs, scheduling, stale-data behavior, and alarm recovery.
-3. Select repository placement and implementation after reviewing the design.
+1. Write `docs/IOC_MONITORING.md` with the download probe (endpoint, published probe file, expected content, interval, timeout, bounded transfer execution) and its observable results. It is closed when the document names the observable result of success, timeout, server error, and content mismatch.
+2. Add to the same document the PVs, scheduling, stale-data behavior, startup, shutdown, and alarm recovery. It is closed when the document defines the status PVs, the last-success time, the consecutive-failure count, and the alarm behavior for each result of step 1 and for a stale result.
+3. Add `docs/IOC_MONITORING.md` to `docs/SUMMARY.md`; change the last paragraph of `docs/MONITORING.md` and the last sentence of `docs/SERVICE.md` so that the IOC monitoring design points to it; and change the IOC row of `docs/GLOSSARY.md` to link it. It is closed when the document is reachable from `docs/SUMMARY.md`, the IOC row of `docs/GLOSSARY.md` links it, and neither `docs/MONITORING.md` nor `docs/SERVICE.md` says that the milestone record owns the IOC monitoring design.
+
+Progress on 2026-12-20, step 1: `docs/IOC_MONITORING.md` is written with the probe settings, the probe execution, and the observable results of success, content mismatch, server error, timeout, and an unclassified failure. The exit status, output, work file, and timing of success, server error, and timeout were read by running the atftp 0.8.1 client from a client host against the service on the test server (one existing file, one missing file, one UDP port with no listener; the timeout case with a client timeout of 1 s, 2 s, and 3 s, which ended after 6 s, 12 s, and 18 s). The shipped download check (`tests/client.bash`) was run from the operator host with the approved bytes (success in 29 ms) and with a one-byte difference (comparison failure, exit status 1). The unclassified failure was not produced by a run.
+
+Progress on 2026-12-20, steps 2 and 3: `docs/IOC_MONITORING.md` holds the status PVs, the default settings, the scheduling, the stale rule, startup and shutdown, the alarm rules, and 7 scenarios with their acceptance tests. The PV record types and the alarm fields it names (`mbbi`, `bi`, `longin`, `ai`, `stringin`; `HIGH`, `HIHI`, `HSV`, `HHSV`, `HYST`, `OSV`, and the default of `UDFS`) were read in the EPICS base 7.0.10 reference. The new page is linked from `docs/SUMMARY.md`, `docs/MONITORING.md`, `docs/SERVICE.md`, and `docs/GLOSSARY.md`, and the relative links of those five files resolve. T1 has not run.
 
 ##### Test Plan
 
 | Label | Layer | Method | Environment | Expected Result |
 | --- | --- | --- | --- | --- |
-| T1 | Design review | Walk success, timeout, server error, content mismatch, stale data, shutdown, and recovery scenarios against the design. | Design document | Every scenario defines PV values, alarm behavior, scheduling, and a later real-IOC acceptance test. |
+| T1 | Design review | Walk success, timeout, server error, content mismatch, stale data, shutdown, and recovery scenarios against the design. | `docs/IOC_MONITORING.md` | Every scenario defines PV values, alarm behavior, scheduling, and a later real-IOC acceptance test. |
 
 ##### Verification Results
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| T1 | Not run | Design document | Pending | No design review completed; implementation and real-IOC integration belong to separately assigned work. |
+| T1 | Not run | `docs/IOC_MONITORING.md` | Pending | No design review completed; implementation and real-IOC integration belong to separately assigned work. |
 
 ##### Closure Evidence
 

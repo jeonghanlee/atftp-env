@@ -11,7 +11,7 @@ These terms describe the service, verification interfaces, and planned monitorin
 | GID | Group ID: the numeric identity of a Unix group. |
 | Host acceptance | Verification on the intended deployment host and client network before operational admission. |
 | HTTP | Hypertext Transfer Protocol; this repository supplies no HTTP status API. |
-| IOC | Input/Output Controller in EPICS; a monitoring IOC is proposed work. |
+| IOC | Input/Output Controller in EPICS; a monitoring IOC is proposed work, specified in the [EPICS IOC monitoring design](IOC_MONITORING.md). |
 | Published root | The directory configured by `TFTPD_DIR` from which the server serves files. |
 | PV | Process variable exposed by an EPICS control system. |
 | Socket activation | systemd holds a listening socket and starts the associated service when a request arrives. |

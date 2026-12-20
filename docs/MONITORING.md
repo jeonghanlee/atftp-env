@@ -27,4 +27,4 @@ A periodic download probe needs an endpoint, approved file, expected contents, i
 
 `MAXTHREAD=100` limits concurrent server threads; it does not guarantee completion for 100 devices. Capacity depends on file sizes, client options, network conditions, server resources, and retransmissions.
 
-The [milestone record](milestone-dae25fe.md) owns the proposed IOC design and simultaneous-boot measurement plan. Container functional verification does not establish production-device capacity.
+The [EPICS IOC monitoring design](IOC_MONITORING.md) specifies the proposed monitoring IOC. The [milestone record](milestone-dae25fe.md) owns the simultaneous-boot measurement plan. Container functional verification does not establish production-device capacity.

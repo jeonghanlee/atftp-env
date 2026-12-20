@@ -63,4 +63,4 @@ The service profile prohibits writable `BindPaths`, `TemporaryFileSystem`, `Root
 
 See [directory ownership and access](PERMISSIONS.md) for host publication and recursive-policy limits. See [service monitoring boundaries](MONITORING.md) for socket state, real-download probes, and concurrent-transfer limits.
 
-Proposed policy, monitoring design, and capacity measurements belong to the [milestone record](milestone-dae25fe.md).
+Proposed policy and capacity measurements belong to the [milestone record](milestone-dae25fe.md). The [EPICS IOC monitoring design](IOC_MONITORING.md) specifies the proposed monitoring.

@@ -4,6 +4,7 @@
 
 - [Service architecture](ARCHITECTURE.md)
 - [Service monitoring boundaries](MONITORING.md)
+- [EPICS IOC monitoring design](IOC_MONITORING.md)
 - [Directory ownership and access](PERMISSIONS.md)
 - [Install packages, identity, and directories](INSTALL.md)
 - [Verify the installation and transfers](VERIFICATION.md)
