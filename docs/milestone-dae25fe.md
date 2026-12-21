@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M4 (EPICS IOC monitoring design) is In progress; its plan is accepted and its implementation is authorized (2026-12-20). Steps 1 to 3 of the plan are written in `docs/IOC_MONITORING.md` and pushed in commit b759101; T1 (design review) first failed on three missing rules, which were then added to the page; its second run passed, see the T1 rows in Verification Results. The added rules were reviewed by second-person passes before they were committed. M13 (load test execution) and M18 (load test with uploads on) are Complete; the test settings of both are still on the test server and the client hosts, see the Closure Evidence of M13, and are removed when no further test uses the test machines (valid until 2026-12-22T02:00:00Z (2026-12-21 18:00 PST)). The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M15 waits for its condition, M6 waits for G1, and M16 waits for G3. M5, M9, M8, M10, M11, M12, M14, and G2 are Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, M4 (EPICS IOC monitoring design) is In progress; its plan is accepted and its implementation is authorized (2026-12-20). Steps 1 to 3 of the plan are written in `docs/IOC_MONITORING.md` and pushed in commit b759101; T1 (design review) first failed on three missing rules, which were then added to the page; its second run passed, see the T1 rows in Verification Results. The added rules were reviewed by second-person passes before they were committed. M13 (load test execution) and M18 (load test with uploads on) are Complete; the test settings of both are still on the test server and the client hosts, see the Closure Evidence of M13, and are removed when no further test uses the test machines (valid until 2026-12-22T02:00:00Z (2026-12-21 18:00 PST)). The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M15 waits for its condition and M6 waits for G1. G3 is Complete (D27, 2026-12-21), so M16 is Not started and Ready; its plan is not yet written. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits bb2111a, d91195c, and b582cc5. Container results do not establish production-host acceptance or concurrent-device capacity. The commit numbers in this document name commits of the history as rewritten on 2026-12-16. The number dae25fe in the file name and in the Origin lines is a name only; the commit it named now has the number 8a9fbc2.
 
@@ -35,8 +35,8 @@ This document separates implemented behavior, observed verification, and propose
 | M14 | Upload on and off server setting | Milestone | Complete | No | M5, D21, D23, D24, D25, D26 | A server setting turns the upload on and off under a write restriction, off by default. [Detail](#m14---upload-on-and-off-server-setting). |
 | M18 | Boot capacity load test with uploads on | Milestone | Complete | No | M14, D19, D20, D21 | The upload scenario of `docs/CAPACITY_PLAN.md` is run with uploads on, and every uploaded file is compared with the file sent. [Detail](#m18---boot-capacity-load-test-with-uploads-on). |
 | M15 | Multicast boot evaluation | Milestone | Conditional | No | none | Evaluated when support in the devices and the network is established. [Detail](#m15---multicast-boot-evaluation). |
-| G3 | Device addresses for the allowed sources | External gate | Open | No | none | The controls network owner names the record that gives the addresses of the PSC and BLM boot clients. [Detail](#g3---device-addresses-for-the-allowed-sources). |
-| M16 | Allowed sources for the production devices | Milestone | Blocked | No | G3 | The allowed-source setting holds the addresses of the PSC and BLM boot clients, a listed device downloads a published file, and an unlisted source is refused. [Detail](#m16---allowed-sources-for-the-production-devices). |
+| G3 | Device addresses for the allowed sources | External gate | Complete | No | none | The controls network owner names the record that gives the addresses of the PSC and BLM boot clients. [Detail](#g3---device-addresses-for-the-allowed-sources). |
+| M16 | Allowed sources for the production devices | Milestone | Not started | Yes | G3 | The allowed-source setting holds the addresses of the PSC and BLM boot clients, a listed device downloads a published file, and an unlisted source is refused. [Detail](#m16---allowed-sources-for-the-production-devices). |
 
 ### Decisions
 
@@ -68,6 +68,7 @@ This document separates implemented behavior, observed verification, and propose
 | D24 | The upload settings are `TFTPD_UPLOAD` (0 or 1, default 0) and `TFTPD_UPLOAD_DIR` (a plain directory name, default `upload`), under the same names in the Make configuration and in the role. | 2026-12-17 |
 | D25 | A PSC sends its file as `<TFTPD_UPLOAD_DIR>/<name>`. The server does not prescribe the name; the name a real PSC uses is confirmed with the device owners and does not block the upload setting. | 2026-12-17 |
 | D26 | With uploads on, the following limits are recorded and not removed: every admitted client can fill the file system of the upload directory, replace the file of another client, and download any uploaded file. A separate file system for the upload directory is not required. | 2026-12-17 |
+| D27 | The owner decided that PSC and BLM are the whole set of device types and zones of the boot clients of this service, and that the active rows of the network registry selected by the PSC and BLM host name rules are the record of their addresses. The confirmation of the network owner is not awaited; it is asked for again when M16 starts. | 2026-12-21 |
 
 ### Milestone Details
 
@@ -1191,7 +1192,7 @@ None.
 
 Origin: dae25fe / G3
 Identity History: none
-Status: Open
+Status: Complete
 
 Condition: The controls network owner names the record from which the addresses of the TFTP boot clients are taken at configuration time, and the device types and zones that form the boot set. Only the PSC and BLM device families boot from this service; the other controller families listed in the same records are not boot clients.
 
@@ -1199,15 +1200,15 @@ Responsible party: The controls network owner.
 Affected work: M16. The device counts also bear on the load points and the mixed ratio of `docs/CAPACITY_PLAN.md`, which are not blocked by this gate.
 Completion criterion: The record, the device types, and the zones are named, and the addresses of that record can be read when the allowed-source setting is configured for production.
 Observed result: Open on 2026-12-15. The candidate records are the planned addresses of the network plan, the assigned addresses of the network registry, and the DHCP reservations generated from that registry. The device counts of the network records and of the facility layout data differ, and the difference is not explained. The facility layout data hold no device address.
-On 2026-12-21 the controls network owner answered, and the answers are recorded here as stated. The record is the rows of the network registry whose status is `active`; the DHCP reservations are generated from it, and the network plan can run ahead of it. The PSC and BLM boot clients are the active rows whose host name matches the naming rule of the PSC family or of the BLM family; the network owner gave both rules by message on that date. The rules are not stored in any file yet; they are taken from the network owner again when M16 starts and are then kept in the site configuration. A row with another status is not taken. A new device family or host name prefix needs a change of the rule. The registry has no subnet, VLAN, or zone column; the network of an address is found in the network summary of the network plan. The device set is the best current set and is not final, because some devices are registered in the asset system and some are not. The network owner did not say whether this accounts for the difference in device counts noted above, so that difference stays unexplained. The counts are read again when the setting is written. The registry is read in place on the host that holds it and is not copied to another host. The addresses go into the site configuration when the setting is written, and not into this repository. Device types and zones other than PSC and BLM were not named by the network owner. To close this gate, the network owner confirms that PSC and BLM are the whole set of device types and zones of the boot clients, or names the others, and the owner of this register accepts that answer. On 2026-12-21 the active PSC and BLM rows selected by the two rules were counted in place, with no address printed, and the count matches the one the network owner gave. Whether the allowed-source list holds single addresses or subnets is not decided.
-Closure evidence: None.
+On 2026-12-21 the controls network owner answered, and the answers are recorded here as stated. The record is the rows of the network registry whose status is `active`; the DHCP reservations are generated from it, and the network plan can run ahead of it. The PSC and BLM boot clients are the active rows whose host name matches the naming rule of the PSC family or of the BLM family; the network owner gave both rules by message on that date. The rules are not stored in any file yet; they are taken from the network owner again when M16 starts and are then kept in the site configuration. A row with another status is not taken. A new device family or host name prefix needs a change of the rule. The registry has no subnet, VLAN, or zone column; the network of an address is found in the network summary of the network plan. The device set is the best current set and is not final, because some devices are registered in the asset system and some are not. The network owner did not say whether this accounts for the difference in device counts noted above, so that difference stays unexplained. The counts are read again when the setting is written. The registry is read in place on the host that holds it and is not copied to another host. The addresses go into the site configuration when the setting is written, and not into this repository. Device types and zones other than PSC and BLM were not named by the network owner. On 2026-12-21 the owner of this register decided that PSC and BLM are the whole set (D27), so the confirmation of the network owner is not needed to close this gate. On 2026-12-21 the active PSC and BLM rows selected by the two rules were counted in place, with no address printed, and the count matches the one the network owner gave. Whether the allowed-source list holds single addresses or subnets is not decided.
+Closure evidence: Completed 2026-12-21 by owner decision D27. The record, the host name selection of the PSC and BLM rows, and the in-place read access are given by the controls network owner (see the observed result). Observed 2026-12-21 by reading the registry in place: the active rows selected by the two rules were counted and no address was printed. No list of zones is named: the registry has no zone column, the network of an address is found in the network summary of the network plan, and D27 accepts the PSC and BLM rows as the whole set of device types and zones. Not established by this gate: the final device set and counts, which M16 reads again when the setting is written, the cause of the difference in device counts, and whether the list holds single addresses or subnets.
 
 #### M16 - Allowed sources for the production devices
 
 Origin: dae25fe / M16
 Identity History: none
 GitHub Issue: none
-Status: Blocked
+Status: Not started
 
 ##### Summary
 
@@ -1227,7 +1228,7 @@ Out of scope: a change to the role or to the firewall design (M7, M9); device ac
 
 ##### Dependencies And Decisions
 
-Depends on G3. Resume as Not started when G3 is Complete. The list names single addresses. A subnet is listed only when the owner accepts that it also admits the other devices on that network, which is a security decision of the owner.
+Depends on G3, which became Complete on 2026-12-21 (D27); the row resumed as Not started. The host name rules that select the PSC and BLM rows are not stored in any file; at the start of this work they are requested from the controls network owner, together with the confirmation of the device set (D27), and are then kept in the site configuration. The list names single addresses. A subnet is listed only when the owner accepts that it also admits the other devices on that network, which is a security decision of the owner.
 
 ##### Implementation Plan
 
@@ -1236,7 +1237,7 @@ Plan Acceptance: none
 Implementation Authorization: none
 Superseded Plan Artifacts: none
 
-To be written after G3 is Complete.
+To be written.
 
 ##### Test Plan
 
@@ -1249,8 +1250,8 @@ To be written after G3 is Complete.
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| T1 | Not run | The configured server and the record | Pending | Requires G3. |
-| T2 | Not run | Rocky 8.10 virtual machines with firewalld and SELinux active | Pending | Requires G3. |
+| T1 | Not run | The configured server and the record | Pending | The plan is not yet written. |
+| T2 | Not run | Rocky 8.10 virtual machines with firewalld and SELinux active | Pending | The plan is not yet written. |
 
 ##### Closure Evidence
 
