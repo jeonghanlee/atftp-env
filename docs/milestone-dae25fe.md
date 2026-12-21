@@ -36,7 +36,7 @@ This document separates implemented behavior, observed verification, and propose
 | M18 | Boot capacity load test with uploads on | Milestone | Complete | No | M14, D19, D20, D21 | The upload scenario of `docs/CAPACITY_PLAN.md` is run with uploads on, and every uploaded file is compared with the file sent. [Detail](#m18---boot-capacity-load-test-with-uploads-on). |
 | M15 | Multicast boot evaluation | Milestone | Conditional | No | none | Evaluated when support in the devices and the network is established. [Detail](#m15---multicast-boot-evaluation). |
 | G3 | Device addresses for the allowed sources | External gate | Complete | No | none | The controls network owner names the record that gives the addresses of the PSC and BLM boot clients. [Detail](#g3---device-addresses-for-the-allowed-sources). |
-| M16 | Allowed sources for the production devices | Milestone | Not started | Yes | G3, D27, D28, D29 | The allowed-source setting holds the addresses of the PSC and BLM boot clients, a listed device downloads a published file, and an unlisted source is refused. [Detail](#m16---allowed-sources-for-the-production-devices). |
+| M16 | Allowed sources for the production devices | Milestone | Not started | Yes | G3, D27, D28, D29, D30, D31 | The allowed-source setting holds the addresses of the PSC and BLM boot clients, a listed device downloads a published file, and an unlisted source is refused. [Detail](#m16---allowed-sources-for-the-production-devices). |
 
 ### Decisions
 
@@ -71,6 +71,8 @@ This document separates implemented behavior, observed verification, and propose
 | D27 | The owner decided that PSC and BLM are the whole set of device types and zones of the boot clients of this service, and that the active rows of the network registry selected by the PSC and BLM host name rules are the record of their addresses. The confirmation of the network owner is not awaited; it is asked for again when M16 starts. | 2026-12-21 |
 | D28 | The plan of M16 does not depend on the target host. The host is chosen when the role is applied; T1 runs on that host and T2 on the Rocky 8.10 virtual machines of the host acceptance. | 2026-12-21 |
 | D29 | M16 does not change the role. The role only adds firewall rules and never removes one, so the checks of M16 read the rules that the zone of the target host holds, and a rule of this service for an address not in the list is removed by hand before the check. Making the role remove such rules is the Backlog work M20. | 2026-12-21 |
+| D30 | T2 of M16 applies a list of the production size through the shipped `tests/host.bash`, which gets an option that takes the list of single addresses from a file; a run of the script without the option stays as it is. A hand-built run of the role does not replace it. | 2026-12-21 |
+| D31 | The role is applied to the production server with a variables file and a minimal playbook that both stay outside this repository, in the site configuration. The repository gets no production playbook and no address. | 2026-12-21 |
 
 ### Milestone Details
 
@@ -1218,7 +1220,7 @@ Configure the allowed sources of the server for the production boot clients, fro
 
 ##### Scope
 
-The values of `TFTPD_CLIENT_NETWORKS` for the production server, taken from the named record at configuration time; the application of the role with them; and the check that a listed device is served and an unlisted source is refused.
+The values of `TFTPD_CLIENT_NETWORKS` for the production server, taken from the named record at configuration time; the application of the role with them; the check that a listed device is served and an unlisted source is refused; and the option of `tests/host.bash` that takes the list from a file (D30).
 
 Out of scope: a change to the role or to the firewall design (M7, M9); device acceptance with real devices (M6); the capacity measurement (M13), whose client hosts are listed for the test server only; a change of the role so that it removes the firewall rules of sources that are not in the list (M20).
 
@@ -1228,6 +1230,7 @@ Out of scope: a change to the role or to the firewall design (M7, M9); device ac
 - The firewall zone of the target host holds a rule of this service for each address of the list and for no other address.
 - With the role applied, a listed source downloads a published file whole, and a source not listed is refused.
 - The list is taken from the record at configuration time, not from earlier counts, and the commit or version of the record that was read is noted.
+- `tests/host.bash` takes the list from a file, and a run without that option behaves as before (T3).
 
 ##### Dependencies And Decisions
 
@@ -1242,11 +1245,12 @@ Plan Acceptance: none
 Implementation Authorization: none
 Superseded Plan Artifacts: none
 
-1. Request from the controls network owner the host name rules of the PSC family and of the BLM family, and the confirmation of the device set (D27). Done when both rules are in the site configuration, outside this repository.
-2. Read the active rows of the network registry in place and read-only, select the PSC and BLM rows with the two rules, and note the SHA-256 of the registry file and the read date. Write no address to this repository or to a report. Done when the site configuration holds the list of single addresses as the value of `TFTPD_CLIENT_NETWORKS`, and the number of addresses in it is noted without the addresses.
+1. Request from the controls network owner the host name rules of the PSC family and of the BLM family, and the confirmation of the device set (D27). Done when both rules are in the site configuration, which is the set of files kept outside this repository (D31).
+2. Read the active rows of the network registry in place and read-only, and select the PSC and BLM rows with the two rules. Write no address to this repository or to a report. Write a YAML variables file in the site configuration with `TFTPD_CLIENT_NETWORKS` (the list of single addresses) and `TFTPD_FIREWALL_ZONE` (D31), whose value is the active zone that holds the interface the boot clients reach, read on the target host with `firewall-cmd --get-active-zones`. Done when the file exists, and the SHA-256 of the registry file, the read date, and the number of addresses, without the addresses, are noted in the Closure Evidence of this work.
 3. On the target host, read the permanent rich rules of the zone `TFTPD_FIREWALL_ZONE` and remove by hand each rule of this service for an address not in the list (D29) with `firewall-cmd --permanent --zone=<zone> --remove-rich-rule=<rule>`, then run `firewall-cmd --reload`, so that the permanent configuration no longer holds the rule. Done when the zone holds no rule of this service for an address outside the list.
-4. Apply the role with the list. Done when the run ends without failure.
-5. Run T1 on the target host and T2 on the virtual machines. Done when both are recorded in Verification Results.
+4. Write a minimal playbook in the site configuration (a play for the target host with `become: true` and the role `atftp`) and apply it from this host with `ANSIBLE_ROLES_PATH=<repository>/ansible/roles ansible-playbook <playbook> -i <target>, -u <user> --become -e @<variables file>` (D31). Done when the run ends without failure.
+5. Add to `tests/host.bash` the option `--networks-file <file>`, which adds the single addresses of the file to the list that the script builds from the client address (D30). Done when `bash -n` and ShellCheck pass on the script.
+6. Run T3, then T2, on the virtual machines, and T1 on the target host. Done when all three are recorded in Verification Results.
 
 The virtual machines of the host acceptance are valid until 2026-12-22T02:00:00Z (2026-12-21 18:00 PST). When this work starts after that time, the test virtual machines are requested again for T2.
 
@@ -1254,8 +1258,9 @@ The virtual machines of the host acceptance are valid until 2026-12-22T02:00:00Z
 
 | Label | Layer | Method | Environment | Expected Result |
 | --- | --- | --- | --- | --- |
-| T1 | Integration | Read the registry again in place, select the active rows with the two rules, and compare the result with `TFTPD_CLIENT_NETWORKS` of the site configuration and with the permanent rich rules of the zone (`firewall-cmd --permanent --zone=<zone> --list-rich-rules`). | The target host and the registry | Each address of the selected rows is in the list and has one rule of this service in the zone, and no other address has such a rule. The SHA-256 of the registry file equals the noted one, or the difference is explained by a change of the registry after the read. |
-| T2 | Integration | Apply the role on the server virtual machine with a list of as many single addresses as the production list, taken from the documentation address ranges, plus the client virtual machine. Download a published file from the client virtual machine and send the request from a source that is not in the list. | Rocky 8.10 virtual machines with firewalld and SELinux active, as in the host acceptance | The run ends without failure, the zone holds one rule of this service per listed address, the listed client receives the file byte for byte, and the unlisted source is refused. |
+| T1 | Integration | Read the registry again in place, select the active rows with the two rules, and compare the result with `TFTPD_CLIENT_NETWORKS` of the variables file and with the permanent rich rules of the zone (`firewall-cmd --permanent --zone=<zone> --list-rich-rules`). | The target host and the registry | Each address of the selected rows is in the list and has one rule of this service in the zone, and no other address has such a rule. The SHA-256 of the registry file equals the noted one, or the difference is explained by a change of the registry after the read. |
+| T2 | Integration | Run `tests/host.bash` with `--networks-file` and a file of as many single addresses as the production list, taken from the documentation address ranges. Before the run, read the permanent rich rules of the zone on the server virtual machine and keep the rules with `service name="tftp"` as the baseline; rules left there by earlier tests stay. The script applies the role with those addresses and the client virtual machine, downloads from the client virtual machine, and sends the request from the unlisted source. Read the `[INFO] rich rules:` line that the script prints after its first role run. | Rocky 8.10 virtual machines with firewalld and SELinux active, as in the host acceptance | The script passes, so each role run ended within the play timeout of the script (1800 s). In that line each address of the file and the client virtual machine has exactly one rule with `service name="tftp"`, and the `tftp` rules for all other addresses are exactly those of the baseline. |
+| T3 | Integration | Run `tests/host.bash` without the new option. | Same | The script passes as in the host acceptance. |
 
 ##### Verification Results
 
@@ -1263,6 +1268,7 @@ The virtual machines of the host acceptance are valid until 2026-12-22T02:00:00Z
 | --- | --- | --- | --- | --- |
 | T1 | Not run | The target host and the registry | Pending | The plan is a draft and is not accepted. |
 | T2 | Not run | Rocky 8.10 virtual machines with firewalld and SELinux active | Pending | The plan is a draft and is not accepted. |
+| T3 | Not run | Same | Pending | The plan is a draft and is not accepted. |
 
 ##### Closure Evidence
 
