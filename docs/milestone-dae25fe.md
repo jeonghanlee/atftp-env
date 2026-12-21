@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M4 (EPICS IOC monitoring design) is In progress; its plan is accepted and its implementation is authorized (2026-12-20). Steps 1 to 3 of the plan are written in `docs/IOC_MONITORING.md` and pushed in commit b759101; T1 (design review) first failed on three missing rules, which were then added to the page; its second run passed, see the T1 rows in Verification Results. The added rules were reviewed by second-person passes before they were committed. M13 (load test execution) and M18 (load test with uploads on) are Complete; the test settings of both are still on the test server and the client hosts, see the Closure Evidence of M13, and are removed when no further test uses the test machines (valid until 2026-12-22T02:00:00Z (2026-12-21 18:00 PST)). The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M15 waits for its condition and M6 waits for G1. G3 is Complete (D27, 2026-12-21), so M16 is Not started and Ready; its plan is a draft and is not accepted (D28, D29), and the role change that removes stale firewall rules is the Backlog work M20. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, M4 (EPICS IOC monitoring design) is In progress; its plan is accepted and its implementation is authorized (2026-12-20). Steps 1 to 3 of the plan are written in `docs/IOC_MONITORING.md` and pushed in commit b759101; T1 (design review) first failed on three missing rules, which were then added to the page; its second run passed, see the T1 rows in Verification Results. The added rules were reviewed by second-person passes before they were committed. M13 (load test execution) and M18 (load test with uploads on) are Complete; the test settings of both are still on the test server and the client hosts, see the Closure Evidence of M13, and are removed when no further test uses the test machines (valid until 2026-12-22T02:00:00Z (2026-12-21 18:00 PST)). The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M15 waits for its condition and M6 waits for G1. G3 is Complete (D27, 2026-12-21), so M16 is In progress; its plan was revised on 2026-12-21 (D34 to D37), accepted, and its implementation authorized that day, and the first T3 run is Incomplete (see Verification Results). The next action of M16 is step 6 of its plan, starting with C-2 on the virtual machines; step 5, the change of `tests/host.bash`, is reviewed and committed. The role change that removes stale firewall rules is the Backlog work M20. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits bb2111a, d91195c, and b582cc5. Container results do not establish production-host acceptance or concurrent-device capacity. The commit numbers in this document name commits of the history as rewritten on 2026-12-16. The number dae25fe in the file name and in the Origin lines is a name only; the commit it named now has the number 8a9fbc2.
 
@@ -36,7 +36,7 @@ This document separates implemented behavior, observed verification, and propose
 | M18 | Boot capacity load test with uploads on | Milestone | Complete | No | M14, D19, D20, D21 | The upload scenario of `docs/CAPACITY_PLAN.md` is run with uploads on, and every uploaded file is compared with the file sent. [Detail](#m18---boot-capacity-load-test-with-uploads-on). |
 | M15 | Multicast boot evaluation | Milestone | Conditional | No | none | Evaluated when support in the devices and the network is established. [Detail](#m15---multicast-boot-evaluation). |
 | G3 | Device addresses for the allowed sources | External gate | Complete | No | none | The controls network owner names the record that gives the addresses of the PSC and BLM boot clients. [Detail](#g3---device-addresses-for-the-allowed-sources). |
-| M16 | Allowed sources for the production devices | Milestone | Not started | Yes | G3, D27, D28, D29, D30, D31, D32, D33 | The allowed-source setting holds the addresses of the PSC and BLM boot clients, a listed device downloads a published file, and an unlisted source is refused. [Detail](#m16---allowed-sources-for-the-production-devices). |
+| M16 | Allowed sources for the production devices | Milestone | In progress | No | G3, D27, D28, D29, D30, D31, D32, D33, D34, D35, D36, D37 | The allowed-source setting holds the addresses of the PSC and BLM boot clients, a listed device downloads a published file, and an unlisted source is refused. [Detail](#m16---allowed-sources-for-the-production-devices). |
 
 ### Decisions
 
@@ -75,6 +75,10 @@ This document separates implemented behavior, observed verification, and propose
 | D31 | The role is applied to the production server with a variables file and a minimal playbook that both stay outside this repository, in the site configuration. The repository gets no production playbook and no address. | 2026-12-21 |
 | D32 | The checks of T2 of M16 are two assertions of `tests/host.bash`, which extend D30: A1, each address of the list has exactly one rule of the service in the zone, and A2, the rules of the service for the other addresses equal the baseline read before the first role run. | 2026-12-21 |
 | D33 | The test size of M16 is accepted: 3 checks (T1, T2, T3), 2 mutations and 1 control run on scratch copies of the script, 5 runs on the virtual machines, and 1 run on the target host. | 2026-12-21 |
+| D34 | The unlisted source of T2 and T3 of M16 is a client virtual machine that is neither the listed one nor this host, because earlier tests left a rule in the zone of the server virtual machine for this host and for every client virtual machine, and such a rule admits the source that the check expects to be refused (D37). The script takes its address with an option and does not change the rules of the server. This revises D30 and D32 only in the choice of the unlisted source. | 2026-12-21 |
+| D35 | The host acceptance script checks, before its first role run, that the unlisted source has no rule of the tftp service in the zone, in the permanent and in the running configuration. It ends the run as Incomplete, not Failed, when the source has one, and it prints its own SHA-256 at its start. | 2026-12-21 |
+| D36 | The test size of M16 replaces that of D33: 4 checks (T1, T2, T3, P1), 2 mutations (M-1, M-2) and 2 controls (C-1, C-2), 6 runs on the virtual machines, and 1 run on the target host. One third-person pass reviews the change of the script. | 2026-12-21 |
+| D37 | For the series of M16, the rule of the tftp service for the unlisted client virtual machine is removed by hand from the zone of the server virtual machine, in the permanent and in the running configuration, and is restored after the series and on every way the series ends. The zone is read before the removal, after it, and after the restoration, and each reading is kept. The script does not change the rules (D34). | 2026-12-21 |
 
 ### Milestone Details
 
@@ -1214,7 +1218,7 @@ Closure evidence: Completed 2026-12-21 by owner decision D27. The record, the ho
 Origin: dae25fe / M16
 Identity History: none
 GitHub Issue: none
-Status: Not started
+Status: In progress
 
 ##### Summary
 
@@ -1222,7 +1226,7 @@ Configure the allowed sources of the server for the production boot clients, fro
 
 ##### Scope
 
-The values of `TFTPD_CLIENT_NETWORKS` for the production server, taken from the named record at configuration time; the application of the role with them; the check that a listed device is served and an unlisted source is refused; and the option of `tests/host.bash` that takes the list from a file, with the read of the baseline and the two assertions of the zone rules (D30, D32).
+The values of `TFTPD_CLIENT_NETWORKS` for the production server, taken from the named record at configuration time; the application of the role with them; the check that a listed device is served and an unlisted source is refused; and the option of `tests/host.bash` that takes the list from a file, with the read of the baseline, the two assertions of the zone rules, the option that names a client virtual machine as the unlisted source, and the check of the precondition on that source (D30, D32, D34, D35).
 
 Out of scope: a change to the role or to the firewall design (M7, M9); device acceptance with real devices (M6); the capacity measurement (M13), whose client hosts are listed for the test server only; a change of the role so that it removes the firewall rules of sources that are not in the list (M20).
 
@@ -1233,7 +1237,7 @@ Out of scope: a change to the role or to the firewall design (M7, M9); device ac
 - With the role applied, a listed source downloads a published file whole, and a source not listed is refused.
 - The list is taken from the record at configuration time, not from earlier counts, and the commit or version of the record that was read is noted.
 - `tests/host.bash` takes the list from a file, and a run without that option behaves as before (T3).
-- `tests/host.bash` checks the rules of the zone against the list and a baseline (A1, A2), and each assertion is seen failing on a scratch copy of the script (M-1, M-2, C-1).
+- `tests/host.bash` checks the rules of the zone against the list and a baseline (A1, A2), and each assertion is seen failing on a scratch copy of the script (M-1, M-2, C-1). The precondition check is seen ending a run as Incomplete on a server whose zone holds a rule for the unlisted source (C-2).
 
 ##### Dependencies And Decisions
 
@@ -1243,36 +1247,42 @@ The target host is chosen when the role is applied, and the plan does not depend
 
 ##### Implementation Plan
 
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
-Superseded Plan Artifacts: none
+Plan Status: accepted
+Plan Acceptance: 2026-12-21, owner acceptance of this revised plan (D34 to D37) in session
+Implementation Authorization: 2026-12-21, owner authorization of this revised plan in session
+Superseded Plan Artifacts: The plan accepted and authorized on 2026-12-21, before the revision of D34 to D37.
 
 1. Request from the controls network owner the host name rules of the PSC family and of the BLM family, and the confirmation of the device set (D27), with the number of PSC devices and of BLM devices that it expects. Done when both rules and both numbers are in hand, and the rules are in the site configuration, which is the set of files kept outside this repository (D31).
 2. Read the active rows of the network registry in place and read-only, and select the PSC and BLM rows with the two rules. Write no address to this repository or to a report. Write a YAML variables file in the site configuration with `TFTPD_CLIENT_NETWORKS` (the list of single addresses) and `TFTPD_FIREWALL_ZONE` (D31), whose value is the active zone that holds the interface the boot clients reach, read on the target host with `firewall-cmd --get-active-zones`. Done when the file exists, and the SHA-256 of the registry file, the read date, and the number of addresses, without the addresses, are noted in the Closure Evidence of this work.
 3. On the target host, read the permanent rich rules of the zone `TFTPD_FIREWALL_ZONE` and remove by hand each rule of this service for an address not in the list (D29) with `firewall-cmd --permanent --zone=<zone> --remove-rich-rule=<rule>`, then run `firewall-cmd --reload`, so that the permanent configuration no longer holds the rule. Done when the zone holds no rule of this service for an address outside the list.
 4. Write a minimal playbook in the site configuration (a play for the target host with `become: true` and the role `atftp`) and apply it from this host with `ANSIBLE_ROLES_PATH=<repository>/ansible/roles ansible-playbook <playbook> -i <target>, -u <user> --become -e @<variables file>` (D31). Done when the run ends without failure.
-5. Add to `tests/host.bash` the option `--networks-file <file>`, which adds the single addresses of the file to the list that the script builds from the client address (D30); the read of the baseline before the first role run; and the assertions A1 and A2 of the check design in the Test Plan (D32). Done when `bash -n` and ShellCheck pass on the script.
-6. Run T3, then T2, on the virtual machines. When both pass, run M-1, M-2, and C-1 on scratch copies of the script, then T1 on the target host. Done when the results of T1 to T3 are in Verification Results and those of M-1, M-2, and C-1 are in the Closure Evidence.
+5. Add to `tests/host.bash` the option `--networks-file <file>`, which adds the single addresses of the file to the list that the script builds from the client address (D30); the read of the baseline before the first role run; and the assertions A1 and A2 of the check design in the Test Plan (D32). Add the option `--unlisted-client <address>`, which names a client virtual machine as the unlisted source in place of this host (D34), the precondition check P1, and the print of the SHA-256 of the script at its start (D35). Done when `bash -n` and ShellCheck pass on the script and one third-person pass of the change finds nothing above the floor (D36).
+6. Run C-2 on the virtual machines; it changes no rule. Then remove the rule of the tftp service for the unlisted client virtual machine from the zone of the server, permanent and running, and read the zone to confirm the removal (D37). Run T3 and T2 with that client virtual machine as the unlisted source. When both pass, run M-1, M-2, and C-1 on scratch copies of the script, then T1 on the target host. After the last run on the virtual machines, which does not wait for T1 on the target host, and whenever the series is abandoned, restore the rule and read the zone to confirm it is back. Done when the results of T1 to T3 are in Verification Results and those of M-1, M-2, C-1, and C-2 are in the Closure Evidence.
 
-The virtual machines of the host acceptance are valid until 2026-12-22T02:00:00Z (2026-12-21 18:00 PST). When this work starts after that time, the test virtual machines are requested again for T2.
+The virtual machines of the host acceptance are valid until 2026-12-22T02:00:00Z (2026-12-21 18:00 PST), except the server and the first client virtual machine, which were extended to 2026-12-23T02:00:00Z (2026-12-22 18:00 PST). When T2 or T3 runs after the earlier time, the extension of the unlisted client virtual machine is requested.
+
+The status stays In progress because the first T3 run and its evidence belong to this work. The owner accepted this revised plan and authorized its implementation on 2026-12-21.
 
 ##### Test Plan
 
 | Label | Layer | Method | Environment | Expected Result |
 | --- | --- | --- | --- | --- |
 | T1 | Integration | Read the registry again in place, select the active rows with the two rules, and compare the result with `TFTPD_CLIENT_NETWORKS` of the variables file and with the permanent rich rules of the zone (`firewall-cmd --permanent --zone=<zone> --list-rich-rules`). | The target host and the registry | Each address of the selected rows is in the list and has one rule of this service in the zone, and no other address has such a rule. The number of selected PSC rows and of BLM rows equals the numbers confirmed in step 1. When the registry changed after step 1, the numbers are asked for again before T1 is judged. |
-| T2 | Integration | Run `tests/host.bash` with `--networks-file` and a file of as many single addresses as the production list, taken from the documentation address ranges. The script reads the baseline, which is the rules with `service name="tftp"` in the permanent configuration of the zone, before its first role run; rules left there by earlier tests stay. It applies the role with those addresses and the client virtual machine, prints the rules of the zone, asserts A1 and A2, downloads from the client virtual machine, and sends the request from the unlisted source. | Rocky 8.10 virtual machines with firewalld and SELinux active, as in the host acceptance | The script passes, including A1 and A2, so each role run ended within the play timeout of the script (1800 s). |
-| T3 | Integration | Run `tests/host.bash` without the new option. | Same | The script passes as in the host acceptance. |
+| T2 | Integration | Run `tests/host.bash` with `--networks-file` and a file of as many single addresses as the production list, taken from the documentation address ranges. The script reads the baseline, which is the rules with `service name="tftp"` in the permanent configuration of the zone, before its first role run; rules left there by earlier tests stay. It applies the role with those addresses and the client virtual machine, prints the rules of the zone, asserts A1 and A2, downloads from the client virtual machine, and sends the request from the unlisted source, which is the unlisted client virtual machine named with `--unlisted-client` (D34, D37). | Rocky 8.10 virtual machines with firewalld and SELinux active, as in the host acceptance | The script passes, including P1, A1, and A2, so each role run ended within the play timeout of the script (1800 s). |
+| T3 | Integration | Run `tests/host.bash` without `--networks-file` and with `--unlisted-client`. | Same | The script passes as in the host acceptance, with the unlisted source of D34. |
 
-Test contract. The objective is to show that the zone of the server virtual machine holds one rule of the service for each address of the list and for no address outside it, and that the role applies a list of the production size within the play timeout of the script. The series stops when the script as changed in step 5, without a mutation, does not pass T3 and T2. T1 judges the list against the numbers of PSC and BLM devices confirmed in step 1, and the registry is read again for it.
+Test contract. The objective is to show that the zone of the server virtual machine holds one rule of the service for each address of the list and for no address outside it, and that the role applies a list of the production size within the play timeout of the script. The environment precondition of the script is that the unlisted source has no rule of the service in the zone; a server that does not meet it makes the run Incomplete before the first role run (P1). The series stops when the script as changed in step 5, without a mutation, does not pass T3 and T2. T1 judges the list against the numbers of PSC and BLM devices confirmed in step 1, and the registry is read again for it.
 
-Check design of the assertions added to `tests/host.bash` (D32). The addresses are discrete, so no decision boundary applies to the inputs.
+Check design of the checks added to `tests/host.bash` (D32, D35). The addresses are discrete, so no decision boundary applies to the inputs.
+
+- P1. Claim: the run can show that an unlisted source is refused; this is the precondition of the existing check that the unlisted source does not receive the file. Input: the address of the unlisted source, given with `--unlisted-client` or `--source`. State read: the permanent and the running rich rules of the zone before the first role run, read by the script. Expected value: no rule with `service name="tftp"` names that address in either; the source is the address given. A violation ends the run with the marker `[INCOMPLETE]`, a message that names the rule, and exit status 2, not as a failed check.
 
 - A1. Claim: the zone holds a rule of the service for each address of the list (Completion Criteria, second item). Input: the file of single addresses taken from the documentation ranges, in the production count, and the client virtual machine. State read: the rules of the zone that the script prints after its first role run, set by that run. Expected value: each of those addresses occurs in exactly one rule with `service name="tftp"`; the source is the input file.
 - A2. Claim: the zone holds no rule of the service for any other address (same criterion). Input: the baseline, read by the script from the permanent configuration of the zone before its first role run; it is not empty on a virtual machine that earlier tests used. State read: the same printed rules. Expected value: the rules with `service name="tftp"` for the other addresses are exactly the baseline rules for those addresses; the source is the baseline read before the run. The baseline comes from the permanent configuration and the printed rules from the running configuration; the reload that the role performs makes them equal.
 
-Proof of the assertions. The series starts after T3 and T2 pass on the script as changed in step 5, without a mutation, and each run records the SHA-256 of the script copy it used. The expected failing assertion is written here before the run.
+Proof of the checks. C-2 runs first. The series of M-1, M-2, and C-1 starts after T3 and T2 pass on the script as changed in step 5, without a mutation, and each run records the SHA-256 of the script copy it used. The expected failing assertion is written here before the run.
+
+- C-2. The script as changed in step 5, without a mutation, run with this host as the unlisted source on the server as it stands, whose zone holds a rule for this host from the earlier load tests. Expected result: P1 ends the run as Incomplete before the first role run. This is the known-positive control of P1.
 
 - M-1. A scratch copy in which the option does not add the addresses of the file. Expected failing assertion: A1.
 - M-2. A scratch copy in which the option leaves out the last address of the file. Expected failing assertion: A1, for that address only.
@@ -1286,9 +1296,9 @@ Not covered: the option with a missing file, an empty file, or a malformed line 
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| T1 | Not run | The target host and the registry | Pending | The plan is a draft and is not accepted. |
-| T2 | Not run | Rocky 8.10 virtual machines with firewalld and SELinux active | Pending | The plan is a draft and is not accepted. |
-| T3 | Not run | Same | Pending | The plan is a draft and is not accepted. |
+| T1 | Not run | The target host and the registry | Pending | The series has not started; T1 runs after the target host is chosen. |
+| T2 | Not run | Rocky 8.10 virtual machines with firewalld and SELinux active | Pending | The series has not started; T2 runs after C-2 and T3. |
+| T3 | 2026-12-21T20:29:07Z (2026-12-21 12:29 PST) to 20:29:26Z | Rocky 8.10 virtual machines with firewalld and SELinux active | Incomplete | First run, with this host as the unlisted source: 30 of 31 checks passed, including A1 and A2, and the run stopped at the check that the unlisted source does not receive the file. The baseline held a rule for this host, left by the earlier load tests, and the download of this host returned the file. The cause is a hypothesis from the baseline line and the download record; no control has established it. The checks after that point did not run. The script SHA-256 begins `b7ec2909` and the log SHA-256 begins `729e7a55`; both are kept under `work/m16-evidence/`. The plan is revised (D34 to D37) and T3 runs again. |
 
 ##### Closure Evidence
 
