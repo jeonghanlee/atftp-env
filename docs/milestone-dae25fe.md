@@ -278,7 +278,7 @@ Out of scope: Assuming a successful download proves disk capacity or internal pr
 
 ##### Dependencies And Decisions
 
-None. PV names and alarm thresholds remain design choices. Repository placement and implementation approach are not part of this work; they are assigned as separate work after the design review.
+None. PV names and alarm thresholds remain design choices. Repository placement and implementation approach are not part of this work; they belong to the separate work M19 in the Backlog.
 
 ##### Implementation Plan
 
@@ -1262,6 +1262,7 @@ None.
 | ID | Work unit | Type | Status | Ready | Deps | Done when / Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | M17 | Many-client U-Boot emulation as a load generator | Milestone | Deferred | No | none | A trial shows that U-Boot clients, each with its own source address, run in the hundreds on one host and fetch files with the U-Boot TFTP command. [Detail](#m17---many-client-u-boot-emulation-as-a-load-generator). |
+| M19 | EPICS IOC monitoring implementation | Milestone | Not started | No | M4 | A monitoring IOC runs the download probe of the design against the real service and passes the 8 acceptance tests of the design on a real IOC. [Detail](#m19---epics-ioc-monitoring-implementation). |
 
 ### Backlog Details
 
@@ -1315,6 +1316,74 @@ To be written when the work leaves the deferred state.
 | --- | --- | --- | --- | --- |
 | T1 | Not run | A host where namespaces can be created, and the server | Pending | The work is deferred. |
 | T2 | Not run | Same | Pending | The work is deferred. |
+
+##### Closure Evidence
+
+None.
+
+#### M19 - EPICS IOC monitoring implementation
+
+Origin: dae25fe / M19
+Identity History: none
+GitHub Issue: none
+Status: Not started
+
+##### Summary
+
+Build the monitoring IOC and its probe executor as specified in `docs/IOC_MONITORING.md`, run it against the real TFTP service, and run the acceptance tests of the design on a real IOC.
+
+##### Scope
+
+The IOC database with the 8 status PVs of the design; the probe executor, which runs the shipped atftp client under an execution bound enforced by a separate process, classifies the result, and compares the SHA-256 of the received file; the age update of the design; and the start and stop of the IOC. The repository placement and the implementation approach are decided in the plan of this work.
+
+Out of scope: changes to the TFTP service; the capacity measurement (M5, M13); device acceptance (M6); changes to the design, which are made in `docs/IOC_MONITORING.md`.
+
+##### Completion Criteria
+
+- The IOC serves the status PVs with the record types, alarm fields, and default settings of the design.
+- The executor runs the probe, classifies success, content mismatch, server error, timeout, and unclassified failure as the design states, and writes the results to the PVs.
+- The 8 acceptance tests of the design (success, timeout, server error, content mismatch, stale, shutdown and restart, exit without the orderly stop, recovery) run against a real IOC and the real service, and each result is recorded.
+
+##### Dependencies And Decisions
+
+Depends on M4: the design is the specification of this work. Decision 2026-12-21 (2026-12-20 PST): the implementation is separate from M4 and is recorded here in the Backlog; it is not started.
+
+Repository placement and implementation approach are not decided. The options discussed with the owner on 2026-12-21 (2026-12-20 PST) are a separate repository for the IOC, with the design page staying in this repository; a subdirectory of this repository; and an existing IOC repository. The owner has not chosen one.
+
+##### Implementation Plan
+
+Plan Status: draft
+Plan Acceptance: none
+Implementation Authorization: none
+Superseded Plan Artifacts: none
+
+To be written when the work leaves the Backlog.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run the IOC for 2 intervals and read the PVs. | A real IOC and the real service | `ProbeResult` 0, `Failures` 0, `Stale` 0, every severity NO_ALARM. |
+| T2 | Integration | Add a firewall rule that drops UDP port 69 from the IOC host, read the PVs after 3 failed probes, then remove the rule. | Same | `ProbeResult` 3, `Failures` 3, MINOR at 1 and MAJOR at 3. |
+| T3 | Integration | Rename the probe file on the server and read the PVs after 3 probes. | Same | `ProbeResult` 2, `ProbeReason` holds the server text cut to 39 characters, alarms as in T2. |
+| T4 | Integration | Publish other bytes under the probe name and read the PVs after 3 probes. | Same | `ProbeResult` 1, alarms as in T2. |
+| T5 | Integration | Suspend the executor, wait until `ResultAge` reaches the stale limit plus 2 age update periods, read the PVs, then resume it. | Same | `Stale` 1 with MAJOR, and the six PVs of the stale section INVALID with their last values. |
+| T6 | Integration | Stop the IOC during a Timeout probe, check for leftovers, start it, and read the PVs at once. | Same | No client process and no work file remain after the stop; after the start the status PVs are undefined and INVALID until the first probe completes. |
+| T7 | Integration | Start a Timeout probe and check that the parent process of the client is the process that enforces the execution bound. Kill the IOC, check that no client remains after the execution bound, start the IOC, read the PVs at once, and check after the second probe that the work directory holds no file older than the execution bound. | Same | The parent of the client is not the IOC, no client remains, the first probe starts at once, and no old work file remains. |
+| T8 | Integration | Remove the fault of one of the scenarios above and read the PVs after one interval plus one probe duration. | Same | The first Success sets `Failures` to 0 and clears every severity, including after a stale state. |
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | Not run | A real IOC and the real service | Pending | The work is not started. |
+| T2 | Not run | Same | Pending | The work is not started. |
+| T3 | Not run | Same | Pending | The work is not started. |
+| T4 | Not run | Same | Pending | The work is not started. |
+| T5 | Not run | Same | Pending | The work is not started. |
+| T6 | Not run | Same | Pending | The work is not started. |
+| T7 | Not run | Same | Pending | The work is not started. |
+| T8 | Not run | Same | Pending | The work is not started. |
 
 ##### Closure Evidence
 
