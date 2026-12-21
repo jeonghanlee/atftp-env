@@ -2,7 +2,13 @@
 
 # Verifies the Ansible role on a Rocky Linux 8.10 virtual machine with real TFTP clients.
 # The role runs from this host over SSH. The listed source is a client virtual machine; the
-# unlisted source is this host. Addresses and the SSH user are arguments and are never stored.
+# unlisted source is this host (--source) or a second client virtual machine (--unlisted-client).
+# Addresses and the SSH user are arguments and are never stored.
+# A file given with --networks-file adds more listed addresses; the script then asserts that the zone
+# holds exactly one tftp rule per listed address and no tftp rule for another address beyond those
+# that the zone held before the first role run.
+# Before the first role run the script checks that the zone holds no tftp rule for the unlisted source;
+# when it does, the run ends as Incomplete (exit status 2), because no refusal can then be shown.
 # Requires ssh, tar, and ansible-playbook on this host, and sudo without a password on the targets.
 
 set -euo pipefail
@@ -16,16 +22,19 @@ readonly REBOOT_TIMEOUT=300
 readonly PORT_CUSTOM=6969
 readonly PUBLISHED=device1/probe.txt
 readonly ZONE=public
-declare SERVER='' CLIENT_VM='' SSH_USER='' SOURCE='' PORT=69
-declare PLAY_STATUS=0 PLAY_OUTPUT='' AUDIT_START=''
-declare -a SSH_BASE=()
+declare SERVER='' CLIENT_VM='' SSH_USER='' SOURCE='' PORT=69 NETWORKS_FILE='' UNLISTED_CLIENT='' UNLISTED=''
+declare PLAY_STATUS=0 PLAY_OUTPUT='' AUDIT_START='' BASELINE_RULES=''
+declare -a SSH_BASE=() LISTED=()
 
 function usage {
-    printf 'Usage: %s --server ADDRESS --client ADDRESS --user NAME --source ADDRESS\n' "$0"
+    printf 'Usage: %s --server ADDRESS --client ADDRESS --user NAME (--source ADDRESS | --unlisted-client ADDRESS)' "$0"
+    printf ' [--networks-file FILE]\n'
     printf '  server: address of the Rocky Linux 8.10 virtual machine that receives the role\n'
     printf '  client: address of the client virtual machine, the listed source\n'
     printf '  user: SSH user on both virtual machines, with passwordless sudo\n'
     printf '  source: address of this host as the server sees it, the unlisted source\n'
+    printf '  unlisted-client: address of a second client virtual machine, the unlisted source, in place of --source\n'
+    printf '  networks-file: more listed source addresses, one per line; blank lines and lines starting with # are ignored\n'
 }
 
 function cleanup {
@@ -42,19 +51,38 @@ function parse_arguments {
     while (( $# > 0 )); do
         case "$1" in
             -h|--help) trap - EXIT; usage; exit 0 ;;
-            --server|--client|--user|--source)
+            --server|--client|--user|--source|--networks-file|--unlisted-client)
                 (( $# >= 2 )) || { printf '[FAIL] Missing value for %s\n' "$1" >&2; exit 1; }
                 case "$1" in
                     --server) SERVER=$2 ;; --client) CLIENT_VM=$2 ;; --user) SSH_USER=$2 ;; --source) SOURCE=$2 ;;
+                    --networks-file) NETWORKS_FILE=$2 ;; --unlisted-client) UNLISTED_CLIENT=$2 ;;
                 esac
                 shift 2
                 ;;
             *) printf '[FAIL] Unknown argument: %s\n' "$1" >&2; usage >&2; exit 1 ;;
         esac
     done
-    if [[ -z $SERVER || -z $CLIENT_VM || -z $SSH_USER || -z $SOURCE ]]; then
+    if [[ -z $SERVER || -z $CLIENT_VM || -z $SSH_USER ]] || [[ -z $SOURCE && -z $UNLISTED_CLIENT ]] \
+        || [[ -n $SOURCE && -n $UNLISTED_CLIENT ]]; then
         usage >&2
         exit 1
+    fi
+    UNLISTED=${UNLISTED_CLIENT:-$SOURCE}
+    if [[ -n $NETWORKS_FILE && ! -r $NETWORKS_FILE ]]; then
+        printf '[FAIL] Cannot read the networks file: %s\n' "$NETWORKS_FILE" >&2
+        exit 1
+    fi
+}
+
+# Builds LISTED: the client address, then the addresses of the networks file.
+function load_listed {
+    local line
+    LISTED=("$CLIENT_VM")
+    if [[ -n $NETWORKS_FILE ]]; then
+        while IFS= read -r line || [[ -n ${line:-} ]]; do
+            line=${line//$'\r'/}
+            if [[ -n $line && $line != '#'* ]]; then LISTED+=("$line"); fi
+        done < "$NETWORKS_FILE"
     fi
 }
 
@@ -88,10 +116,47 @@ function play {
 }
 
 function extra_vars {
-    local port=$1 text
-    text='{"TFTPD_CLIENT_NETWORKS":["'"$CLIENT_VM"'"],"TFTPD_FIREWALL_ZONE":"'"$ZONE"'"'
+    local port=$1 text address separator=''
+    text='{"TFTPD_CLIENT_NETWORKS":['
+    for address in "${LISTED[@]}"; do
+        text+="$separator\"$address\""
+        separator=,
+    done
+    text+='],"TFTPD_FIREWALL_ZONE":"'"$ZONE"'"'
     if (( port != 69 )); then text+=',"TFTPD_PORT":'"$port"; fi
     printf '%s}' "$text"
+}
+
+# Succeeds when each listed address has exactly one rule of the tftp service in the given rules.
+function listed_have_one_rule {
+    local rules=$1 address line count status=0
+    for address in "${LISTED[@]}"; do
+        count=0
+        while IFS= read -r line; do
+            if [[ $line == *"source address=\"$address\""* && $line == *'service name="tftp"'* ]]; then
+                count=$((count + 1))
+            fi
+        done <<< "$rules"
+        if (( count != 1 )); then
+            printf 'tftp rules for %s: %s, expected 1\n' "$address" "$count" >&2
+            status=1
+        fi
+    done
+    return "$status"
+}
+
+# Prints the rules of the tftp service whose source address is not listed, one per line.
+function tftp_rules_outside_list {
+    local rules=$1 line source address
+    local -A in_list=()
+    for address in "${LISTED[@]}"; do in_list[$address]=1; done
+    while IFS= read -r line; do
+        if [[ $line != *'service name="tftp"'* ]]; then continue; fi
+        source=''
+        if [[ $line =~ source\ address=\"([^\"]+)\" ]]; then source=${BASH_REMATCH[1]}; fi
+        if [[ -n $source && -n ${in_list[$source]:-} ]]; then continue; fi
+        printf '%s\n' "$line"
+    done <<< "$rules"
 }
 
 # Downloads the published file from the client virtual machine (listed) or from this host (unlisted).
@@ -101,6 +166,9 @@ function download {
     if [[ $from == client ]]; then
         RUN_OUTPUT=$(timeout "$COMMAND_TIMEOUT" "${SSH_BASE[@]}" -n "$SSH_USER@$CLIENT_VM" \
             "bash client.bash --host $SERVER --port $port --remote $PUBLISHED --expected expected.txt" 2>&1) || RUN_STATUS=$?
+    elif [[ -n $UNLISTED_CLIENT ]]; then
+        RUN_OUTPUT=$(timeout "$COMMAND_TIMEOUT" "${SSH_BASE[@]}" -n "$SSH_USER@$UNLISTED_CLIENT" \
+            "bash client.bash --host $SERVER --port $port --remote $PUBLISHED --expected expected.txt" 2>&1) || RUN_STATUS=$?
     else
         RUN_OUTPUT=$(timeout "$COMMAND_TIMEOUT" "$TEST_ROOT/tests/client.bash" --host "$SERVER" --port "$port" \
             --remote "$PUBLISHED" --expected "$FIXTURE" --client "$WORKSPACE/local/atftp/bin/atftp" 2>&1) || RUN_STATUS=$?
@@ -109,8 +177,35 @@ function download {
 }
 
 function copy_client_to_vm {
+    local target=$1
     "${SSH_BASE[@]}" -n "$SSH_USER@$SERVER" 'sudo tar -C /opt -cf - atftp' \
-        | "${SSH_BASE[@]}" "$SSH_USER@$CLIENT_VM" 'sudo tar -C /opt -xf -'
+        | "${SSH_BASE[@]}" "$SSH_USER@$target" 'sudo tar -C /opt -xf -'
+}
+
+# Succeeds and prints the rule when the given rules hold a tftp rule that names the unlisted source.
+function unlisted_has_tftp_rule {
+    local rules=$1 line
+    while IFS= read -r line; do
+        if [[ $line == *"source address=\"$UNLISTED\""* && $line == *'service name="tftp"'* ]]; then
+            printf '%s\n' "$line"
+            return 0
+        fi
+    done <<< "$rules"
+    return 1
+}
+
+# Counts and reports a check that passed, in the format of require, for a check whose failure ends the
+# run in another way than require does.
+function record_pass {
+    TEST_TOTAL=$((TEST_TOTAL + 1))
+    TEST_PASSED=$((TEST_PASSED + 1))
+    printf '[PASS] %s\n' "$1"
+}
+
+# Ends the run as Incomplete: the environment does not meet a precondition, so no verdict is possible.
+function incomplete {
+    printf '[INCOMPLETE] %s\n' "$1" >&2
+    exit 2
 }
 
 function copy_client_to_host {
@@ -149,8 +244,10 @@ function wait_for_reboot {
 }
 
 function main {
-    local mode context before_rules after_rules boot_before
+    local mode context before_rules after_rules boot_before rules_after_play rules_before_running rule
     parse_arguments "$@"
+    load_listed
+    printf '[INFO] script SHA-256: %s\n' "$(sha256sum -- "${BASH_SOURCE[0]}" | cut -d' ' -f1)"
     require 'ssh is available' command -v ssh
     require 'tar is available' command -v tar
     require 'ansible-playbook is available' command -v ansible-playbook
@@ -168,15 +265,40 @@ function main {
     require 'server is Rocky Linux 8.10' grep -qx 'release 8.10' <<< "$RUN_OUTPUT"
     remote_ok "$CLIENT_VM" 'getenforce; grep -o "release [0-9.]*" /etc/redhat-release'
     printf '[INFO] client: %s\n' "$(tr '\n' ' ' <<< "$RUN_OUTPUT")"
-    # The unlisted source is this host: the server must see the given address, and it must not be the listed one.
-    remote_ok "$SERVER" 'echo "${SSH_CONNECTION%% *}"'
-    printf '[INFO] source address seen by the server: %s\n' "$RUN_OUTPUT"
-    require 'the server sees this host at the source address' test "$RUN_OUTPUT" = "$SOURCE"
-    require 'the source address is not the listed client address' test "$SOURCE" != "$CLIENT_VM"
+    # The unlisted source is this host or a second client virtual machine: the server must see the given
+    # address, and it must not be the listed one.
+    if [[ -n $UNLISTED_CLIENT ]]; then
+        require 'unlisted client virtual machine is reachable' remote_ok "$UNLISTED_CLIENT" 'true'
+        remote_ok "$UNLISTED_CLIENT" "ip -o route get $SERVER | grep -o 'src [0-9.]*'"
+        printf '[INFO] source address of the unlisted client toward the server: %s\n' "$RUN_OUTPUT"
+        require 'the unlisted client virtual machine uses the given address toward the server' \
+            test "$RUN_OUTPUT" = "src $UNLISTED_CLIENT"
+    else
+        remote_ok "$SERVER" 'echo "${SSH_CONNECTION%% *}"'
+        printf '[INFO] source address seen by the server: %s\n' "$RUN_OUTPUT"
+        require 'the server sees this host at the source address' test "$RUN_OUTPUT" = "$SOURCE"
+    fi
+    require 'the unlisted source is not the listed client address' test "$UNLISTED" != "$CLIENT_VM"
 
     # T1: install, then compare the service check, the device directories, and the SELinux report.
     # A repeated run starts from a stopped socket, as on a first installation.
     remote_ok "$SERVER" 'sudo systemctl stop atftpd.socket 2>/dev/null || true'
+    # The baseline is the permanent configuration of the zone before the first role run; the running
+    # configuration is printed beside it as evidence of any difference between the two.
+    remote_ok "$SERVER" "sudo firewall-cmd --permanent --zone=$ZONE --list-rich-rules"
+    BASELINE_RULES=$RUN_OUTPUT
+    printf '[INFO] tftp rules in the baseline: %s\n' "$(grep -c 'service name="tftp"' <<< "$BASELINE_RULES" || true)"
+    remote_ok "$SERVER" "sudo firewall-cmd --zone=$ZONE --list-rich-rules"
+    rules_before_running=$RUN_OUTPUT
+    printf '[INFO] tftp rules running before the role run: %s\n' "$(grep -c 'service name="tftp"' <<< "$rules_before_running" || true)"
+    # P1: with a tftp rule for the unlisted source in the zone, no refusal can be shown.
+    if rule=$(unlisted_has_tftp_rule "$BASELINE_RULES"); then
+        incomplete "the permanent configuration of the zone holds a tftp rule for the unlisted source: $rule"
+    fi
+    if rule=$(unlisted_has_tftp_rule "$rules_before_running"); then
+        incomplete "the running configuration of the zone holds a tftp rule for the unlisted source: $rule"
+    fi
+    record_pass 'P1 the zone holds no tftp rule for the unlisted source'
     play "$(extra_vars 69)"
     require 'T1 role run exits zero' test "$PLAY_STATUS" -eq 0
     remote_ok "$SERVER" 'cd /opt/src/atftp-env && sudo make service.check'
@@ -191,9 +313,17 @@ function main {
     printf '[INFO] active zones: %s\n' "$(tr '\n' ' ' <<< "$RUN_OUTPUT")"
     require 'T1 the interface is in the configured zone' grep -qx "$ZONE" <<< "$RUN_OUTPUT"
     remote_ok "$SERVER" "sudo firewall-cmd --zone=$ZONE --list-rich-rules"
-    printf '[INFO] rich rules: %s\n' "$(tr '\n' ' ' <<< "$RUN_OUTPUT")"
+    rules_after_play=$RUN_OUTPUT
+    printf '[INFO] rich rules: %s\n' "$(tr '\n' ' ' <<< "$rules_after_play")"
     require 'T1 one rich rule names the client network and the tftp service' \
-        test "$(grep -c "source address=\"$CLIENT_VM\".*service name=\"tftp\"" <<< "$RUN_OUTPUT")" -eq 1
+        test "$(grep -c "source address=\"$CLIENT_VM\".*service name=\"tftp\"" <<< "$rules_after_play")" -eq 1
+    require 'T1 A1 each listed address has exactly one tftp rule' listed_have_one_rule "$rules_after_play"
+    printf '[INFO] tftp rules of other addresses before the role run: %s\n' \
+        "$(tftp_rules_outside_list "$BASELINE_RULES" | sort | tr '\n' ' ')"
+    printf '[INFO] tftp rules of other addresses after the role run: %s\n' \
+        "$(tftp_rules_outside_list "$rules_after_play" | sort | tr '\n' ' ')"
+    require 'T1 A2 the tftp rules of other addresses equal the baseline' \
+        test "$(tftp_rules_outside_list "$rules_after_play" | sort)" = "$(tftp_rules_outside_list "$BASELINE_RULES" | sort)"
     remote_ok "$SERVER" 'getenforce'
     mode=${RUN_OUTPUT,,}
     remote_ok "$SERVER" 'ls -Zd /srv/tftp'
@@ -206,16 +336,27 @@ function main {
     # Publish a file, provision both sources, and start the socket.
     require 'fixture is published on the server' push "$SERVER" "$FIXTURE" \
         "sudo tee /srv/tftp/$PUBLISHED >/dev/null && sudo chmod 0644 /srv/tftp/$PUBLISHED"
-    require 'client is copied to the client virtual machine' copy_client_to_vm
-    require 'client is copied to this host' copy_client_to_host
+    require 'client is copied to the client virtual machine' copy_client_to_vm "$CLIENT_VM"
     require 'client script is copied to the client virtual machine' push "$CLIENT_VM" "$TEST_ROOT/tests/client.bash" 'cat > client.bash'
     require 'expected file is copied to the client virtual machine' push "$CLIENT_VM" "$FIXTURE" 'cat > expected.txt'
     remote_ok "$CLIENT_VM" '/opt/atftp/bin/atftp --help 2>&1 | head -1'
     printf '[INFO] client virtual machine usage line: %s\n' "$RUN_OUTPUT"
     require 'client runs on the client virtual machine' grep -q '^Usage' <<< "$RUN_OUTPUT"
-    RUN_OUTPUT=$("$WORKSPACE/local/atftp/bin/atftp" --help 2>&1 | head -1)
-    printf '[INFO] this host usage line: %s\n' "$RUN_OUTPUT"
-    require 'client runs on this host' grep -q '^Usage' <<< "$RUN_OUTPUT"
+    if [[ -n $UNLISTED_CLIENT ]]; then
+        require 'client is copied to the unlisted client virtual machine' copy_client_to_vm "$UNLISTED_CLIENT"
+        require 'client script is copied to the unlisted client virtual machine' \
+            push "$UNLISTED_CLIENT" "$TEST_ROOT/tests/client.bash" 'cat > client.bash'
+        require 'expected file is copied to the unlisted client virtual machine' \
+            push "$UNLISTED_CLIENT" "$FIXTURE" 'cat > expected.txt'
+        remote_ok "$UNLISTED_CLIENT" '/opt/atftp/bin/atftp --help 2>&1 | head -1'
+        printf '[INFO] unlisted client virtual machine usage line: %s\n' "$RUN_OUTPUT"
+        require 'client runs on the unlisted client virtual machine' grep -q '^Usage' <<< "$RUN_OUTPUT"
+    else
+        require 'client is copied to this host' copy_client_to_host
+        RUN_OUTPUT=$("$WORKSPACE/local/atftp/bin/atftp" --help 2>&1 | head -1)
+        printf '[INFO] this host usage line: %s\n' "$RUN_OUTPUT"
+        require 'client runs on this host' grep -q '^Usage' <<< "$RUN_OUTPUT"
+    fi
     remote_ok "$SERVER" 'date "+%m/%d/%Y %H:%M:%S"'
     AUDIT_START=$RUN_OUTPUT
     remote_ok "$SERVER" 'sudo systemctl start atftpd.socket'
