@@ -244,8 +244,8 @@ function main {
     (( $# == 11 )) ||
         fail 'Usage: check-service.bash service socket user group data install conf endpoint live options upload'
     service=$1 socket=$2 user=$3 group=$4 data=$5 install=$6 conf=$7 endpoint=$8 live=$9 options=${10} upload=${11}
-    [[ -z $upload || $upload == "$data"/[A-Za-z0-9_]*([A-Za-z0-9_-]) ]] ||
-        fail 'upload directory must be a plain name directly below the data directory'
+    [[ -z $upload || $upload == "$data"/[A-Za-z0-9_]*([A-Za-z0-9_-])?(/[A-Za-z0-9_]*([A-Za-z0-9_-])) ]] ||
+        fail 'upload directory must be a plain name below the data directory or below one directory in it'
     unit=${service##*/}
     socket_unit=${socket##*/}
     [[ $live == 0 || $live == 1 ]] || fail 'live must be 0 or 1'

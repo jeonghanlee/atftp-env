@@ -15,10 +15,10 @@ Defaults apply unless the retained site configuration overrides them.
 | Published root | `root:atftp` | Default `/srv/tftp`: `0755`; the root itself must not be a symlink | `service.setup` |
 | Published file | `root:root` in the publication example | `0644`; readable by the service identity | Operator |
 | Published subdirectory | Operator-managed | Traversable by the service identity; ownership and mode require operator inspection | Operator |
-| Upload directory | `atftp:atftp` | Default `/srv/tftp/upload`: `0755`; created only with `TFTPD_UPLOAD=1`; must not be a symlink | `service.setup` |
+| Upload directory | `atftp:atftp` | Default `/srv/tftp/upload`: `0755`; created only with `TFTPD_UPLOAD=1`; must not be a symlink. `TFTPD_UPLOAD_DIR` can place it inside a device directory, which `root` owns and which must not be a symlink | `service.setup` |
 | Uploaded file | `atftp:atftp` | `0644`; created or replaced by a client write request | Server |
 
-Preparing the service creates missing accounts and applies ownership and mode to the published root. With `TFTPD_UPLOAD=1` it also creates the upload directory with the ownership and mode above. Existing accounts remain unchanged. Preparation does not recursively repair published files or subdirectories.
+Preparing the service creates missing accounts and applies ownership and mode to the published root. With `TFTPD_UPLOAD=1` it also creates the upload directory with the ownership and mode above. When the device directory that holds it is missing, preparation creates that directory as `root:root` with mode `0755`; an existing one stays unchanged. Existing accounts remain unchanged. Preparation does not recursively repair published files or subdirectories.
 
 ## Publication and access boundaries
 
@@ -112,6 +112,6 @@ Replace `/srv/tftp` with the `TFTPD_DIR` value and `upload` with the `TFTPD_UPLO
 
 ## Checks
 
-`service.check` verifies the published root's ownership and mode. It checks program ownership, installed and live service policy, and a running server's identity and read-only data mounts. With `TFTPD_UPLOAD=1` it also verifies that the upload directory is not a symlink, that the service identity owns it with mode `0755`, and that a running server has it as its only writable data mount.
+`service.check` verifies the published root's ownership and mode. It checks program ownership, installed and live service policy, and a running server's identity and read-only data mounts. With `TFTPD_UPLOAD=1` it also verifies that the directory that holds the upload directory is owned by `root` and is not a symlink, that the upload directory is not a symlink, that the service identity owns it with mode `0755`, and that a running server has it as its only writable data mount.
 
 It does not recursively validate every published file, symlink, or access control list (ACL). Operators inspect descendants with the commands above and verify approved bytes through a real client download. The installed defaults stay `0755` for directories and `0644` for files.

@@ -14,7 +14,9 @@ service.setup:
 	$(QUIET)test ! -L "$(TFTPD_DIR)"
 	$(QUIET)$(SUDO) $(INSTALL) -d -o root -g "$(GROUPID)" -m "$(TFTPD_DIR_MODE)" "$(TFTPD_DIR)"
 ifeq ($(TFTPD_UPLOAD),1)
-	$(QUIET)printf '%s\n' "$(TFTPD_UPLOAD_DIR)" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9_-]*'
+	$(QUIET)printf '%s\n' "$(TFTPD_UPLOAD_DIR)" | grep -Eqx '[A-Za-z0-9_][A-Za-z0-9_-]*(/[A-Za-z0-9_][A-Za-z0-9_-]*)?'
+	$(QUIET)test ! -L "$(TFTPD_UPLOAD_PARENT)"
+	$(QUIET)test -d "$(TFTPD_UPLOAD_PARENT)" || $(SUDO) $(INSTALL) -d -o root -g root -m 0755 "$(TFTPD_UPLOAD_PARENT)"
 	$(QUIET)test ! -L "$(TFTPD_UPLOAD_PATH)"
 	$(QUIET)$(SUDO) $(INSTALL) -d -o "$(USERID)" -g "$(GROUPID)" -m "$(TFTPD_UPLOAD_DIR_MODE)" "$(TFTPD_UPLOAD_PATH)"
 endif
@@ -26,6 +28,8 @@ service.check:
 	$(QUIET)test "$$(stat -c '%U:%G' "$(TFTPD_DIR)")" = "root:$(GROUPID)"
 	$(QUIET)test "$$(stat -c '%a' "$(TFTPD_DIR)")" = "$(patsubst 0%,%,$(TFTPD_DIR_MODE))"
 ifeq ($(TFTPD_UPLOAD),1)
+	$(QUIET)test ! -L "$(TFTPD_UPLOAD_PARENT)"
+	$(QUIET)test "$$(stat -c '%U' "$(TFTPD_UPLOAD_PARENT)")" = root
 	$(QUIET)test ! -L "$(TFTPD_UPLOAD_PATH)"
 	$(QUIET)test "$$(stat -c '%U:%G' "$(TFTPD_UPLOAD_PATH)")" = "$(USERID):$(GROUPID)"
 	$(QUIET)test "$$(stat -c '%a' "$(TFTPD_UPLOAD_PATH)")" = "$(patsubst 0%,%,$(TFTPD_UPLOAD_DIR_MODE))"

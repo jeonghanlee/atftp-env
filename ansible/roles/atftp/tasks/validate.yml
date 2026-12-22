@@ -87,11 +87,12 @@
     quiet: true
     fail_msg: "TFTPD_UPLOAD must be 0 or 1."
 
-- name: Require a plain upload directory name that is not a device directory
+- name: Require an upload directory name of its own, alone or inside a device directory
   ansible.builtin.assert:
     that:
       - TFTPD_UPLOAD_DIR is string
-      - TFTPD_UPLOAD_DIR is match('^[A-Za-z0-9_][A-Za-z0-9_-]*$')
+      - TFTPD_UPLOAD_DIR is match('^[A-Za-z0-9_][A-Za-z0-9_-]*(/[A-Za-z0-9_][A-Za-z0-9_-]*)?$')
       - TFTPD_UPLOAD_DIR not in (TFTPD_DEVICE_DIRS | map('string') | list)
+      - "'/' not in TFTPD_UPLOAD_DIR or TFTPD_UPLOAD_DIR.split('/')[0] in (TFTPD_DEVICE_DIRS | map('string') | list)"
     quiet: true
-    fail_msg: "TFTPD_UPLOAD_DIR must be a name made of letters, digits, underscore, and hyphen, without a leading dot, that is not one of TFTPD_DEVICE_DIRS."
+    fail_msg: "TFTPD_UPLOAD_DIR must be a name made of letters, digits, underscore, and hyphen, without a leading dot, that is not one of TFTPD_DEVICE_DIRS, or one of TFTPD_DEVICE_DIRS, a slash, and such a name."

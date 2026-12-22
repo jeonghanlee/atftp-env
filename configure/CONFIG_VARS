@@ -16,6 +16,8 @@ DOCURL:=$(SRC_GITURL)
 ### The one directory a write request may change when TFTPD_UPLOAD is 1
 TFTPD_UPLOAD_PATH:=$(TFTPD_DIR)/$(TFTPD_UPLOAD_DIR)
 TFTPD_UPLOAD_DIR_MODE:=0755
+### The published root, or the device directory that holds the upload directory
+TFTPD_UPLOAD_PARENT:=$(patsubst %/,%,$(dir $(TFTPD_UPLOAD_PATH)))
 
 # These allow developers to override the variable
 -include $(TOP)/../CONFIG_VARS.local

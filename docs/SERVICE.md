@@ -14,7 +14,7 @@ Create `configure/CONFIG_SITE.local` for site overrides before installation. Ins
 | TFTPD_DIR | /srv/tftp | Published file directory |
 | TFTPD_DIR_MODE | 0755 | Root-owned directory permissions |
 | TFTPD_UPLOAD | 0 | `1` permits write requests to the upload directory; `0` refuses every write request |
-| TFTPD_UPLOAD_DIR | upload | Name of the upload directory directly below `TFTPD_DIR`: letters, digits, underscores, and hyphens, without a leading hyphen |
+| TFTPD_UPLOAD_DIR | upload | Upload directory below `TFTPD_DIR`: one name, such as `upload`, or a device directory and a name, such as `device1/upload`; each name has letters, digits, underscores, and hyphens, without a leading hyphen |
 | TFTPD_ADDRESS | 0.0.0.0 | IPv4 listening address |
 | TFTPD_PORT | 69 | UDP listening port |
 | TFTPD_TIMEOUT | 300 | Server idle timeout in seconds |
@@ -26,7 +26,7 @@ Create `configure/CONFIG_SITE.local` for site overrides before installation. Ins
 
 Source version overrides belong in `configure/RELEASE.local`. The [directory access reference](PERMISSIONS.md) defines account preparation, ownership, and publication responsibilities.
 
-After you change `TFTPD_UPLOAD` or `TFTPD_UPLOAD_DIR`, run `make install` and then `make sd_restart`. A server that started before the change keeps its earlier behavior until that restart: it accepts write requests after a change to `0` and refuses them after a change to `1`. With `TFTPD_UPLOAD=0`, an existing upload directory and its files stay in place. The [directory access reference](PERMISSIONS.md#upload-directory-exception-and-limits) defines what a write request can change.
+After you change `TFTPD_UPLOAD` or `TFTPD_UPLOAD_DIR`, run `make install` and then `make sd_restart`. A server that started before the change keeps its earlier behavior until that restart: it accepts write requests after a change to `0` and refuses them after a change to `1`. With `TFTPD_UPLOAD=0`, or after a change of `TFTPD_UPLOAD_DIR`, the earlier upload directory and its files stay in place and the server refuses write requests to it. The [directory access reference](PERMISSIONS.md#upload-directory-exception-and-limits) defines what a write request can change.
 
 The default endpoint is IPv4. Configure a specific IPv4 address with `TFTPD_ADDRESS` when required. Local paths and identity names must be valid for Make, shell commands, and systemd; use paths without whitespace or template delimiter characters.
 
@@ -34,7 +34,7 @@ The default endpoint is IPv4. Configure a specific IPv4 address with `TFTPD_ADDR
 
 | Target | Result |
 | --- | --- |
-| `service.setup` | Create missing identity entries and prepare the data directory; with `TFTPD_UPLOAD=1`, create the upload directory |
+| `service.setup` | Create missing identity entries and prepare the data directory; with `TFTPD_UPLOAD=1`, create the upload directory and, when it is missing, the device directory that holds it |
 | `service.check` | Inspect installed options and policy, effective command and socket endpoint, actual running arguments, UID/GID and data mounts, and boot enablement |
 | `sd_start` | Reload systemd and start the socket |
 | `sd_stop` | Stop socket and server; fail on stop errors or a unit that remains active |

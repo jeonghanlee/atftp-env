@@ -11,7 +11,7 @@ readonly UNIT_PATH=/etc/systemd/system
 readonly READY_TIMEOUT=30
 readonly SITE_SETTINGS=configure/CONFIG_SITE.local
 declare DOWNLOAD='' OVERWRITE='' UPLOAD='' PUBLICATION_READY=0
-declare UPLOAD_DIR='' STORED='' ESCAPE='' SITE_CHANGED=0 UPLOAD_DIR_CREATED=0
+declare UPLOAD_DIR='' STORED='' ESCAPE='' SITE_CHANGED=0 UPLOAD_DIR_CREATED=0 DEVICE_DIR=''
 
 # Returns the site settings file to its content before the test.
 function restore_site_settings {
@@ -32,6 +32,11 @@ function cleanup {
     if (( PUBLICATION_READY )); then rm -f -- "$DOWNLOAD" "$OVERWRITE" "$UPLOAD"; fi
     if [[ -n $STORED ]]; then rm -f -- "$STORED" "$ESCAPE"; fi
     if (( UPLOAD_DIR_CREATED )) && [[ -d $UPLOAD_DIR ]]; then rmdir -- "$UPLOAD_DIR" || status=1; fi
+    if [[ -n $DEVICE_DIR && -d $DEVICE_DIR ]]; then
+        rm -f -- "$DEVICE_DIR/boot" "$DEVICE_DIR/new" "$DEVICE_DIR/upload/stored"
+        if [[ -d $DEVICE_DIR/upload ]]; then rmdir -- "$DEVICE_DIR/upload" || status=1; fi
+        rmdir -- "$DEVICE_DIR" || status=1
+    fi
     if (( TEST_FAILED != 0 )); then status=1; fi
     finish "$status"
     if (( status == 0 )); then
@@ -179,6 +184,40 @@ function main {
         "$client" --tftp-timeout 2 --put --remote-file "${UPLOAD_DIR##*/}/../${ESCAPE##*/}" \
         --local-file "$FIXTURE" "$address" "$port"
     require 'rejected upload through /../ creates no file' test ! -e "$ESCAPE"
+
+    # Uploads on with the upload directory inside a device directory that does not exist yet.
+    require 'device directory probe path is unused' test ! -e "$data/${prefix//./-}-device"
+    DEVICE_DIR=$data/${prefix//./-}-device
+    run systemctl stop "$SOCKET" "$SERVICE"
+    printf 'TFTPD_UPLOAD_DIR=%s/upload\n' "${DEVICE_DIR##*/}" >> "$SITE_SETTINGS"
+    run make install
+    require 'installed unit permits writes to the inner upload directory alone' \
+        test "$(awk -F= '$1 == "ReadWritePaths" {print $2}' "$UNIT_PATH/$SERVICE")" = "$DEVICE_DIR/upload"
+    require 'created device directory is root:root 755' test "$(stat -c '%U:%G %a' "$DEVICE_DIR")" = 'root:root 755'
+    require 'inner upload directory belongs to the service account with mode 755' \
+        test "$(stat -c '%U:%G %a' "$DEVICE_DIR/upload")" = "$user:$group 755"
+    install -m 666 "$FIXTURE" "$DEVICE_DIR/boot"
+    # The starts of this test come faster than the start limit of systemd, so the counter is cleared.
+    run systemctl reset-failed "$SOCKET" "$SERVICE"
+    run systemctl start "$SOCKET"
+    run "$client" --tftp-timeout 2 --put --remote-file "${DEVICE_DIR##*/}/upload/stored" \
+        --local-file "$WORKSPACE/changed" "$address" "$port"
+    require 'upload to the inner upload directory is stored whole' cmp -s "$WORKSPACE/changed" "$DEVICE_DIR/upload/stored"
+    rejected 'upload over a boot file of the device directory is rejected' 'error received from server' \
+        "$client" --tftp-timeout 2 --put --remote-file "${DEVICE_DIR##*/}/boot" \
+        --local-file "$WORKSPACE/changed" "$address" "$port"
+    require 'boot file of the device directory keeps the approved bytes' cmp -s "$FIXTURE" "$DEVICE_DIR/boot"
+    rejected 'upload of a new name to the device directory is rejected' 'error received from server' \
+        "$client" --tftp-timeout 2 --put --remote-file "${DEVICE_DIR##*/}/new" \
+        --local-file "$FIXTURE" "$address" "$port"
+    require 'rejected upload to the device directory creates no file' test ! -e "$DEVICE_DIR/new"
+    rejected 'upload to the earlier upload directory is rejected after the change' 'error received from server' \
+        "$client" --tftp-timeout 2 --put --remote-file "$stored_name" --local-file "$FIXTURE" "$address" "$port"
+    run make service.check
+    require 'service check accepts the inner upload directory as the only writable path' \
+        test "${RUN_OUTPUT#*"write policy limited to $DEVICE_DIR/upload"}" != "$RUN_OUTPUT"
+    require 'service check inspects the running server with the inner upload directory' \
+        test "${RUN_OUTPUT#*'PASS: running server UID/GID'}" != "$RUN_OUTPUT"
 
     # Uploads off again: the retained upload directory and its file stay unwritable.
     run systemctl stop "$SOCKET" "$SERVICE"

@@ -154,7 +154,7 @@ function main {
     play "$c4" "${extra%\}}"',"TFTPD_UPLOAD":2}'
     require 'upload switch other than 0 or 1 fails' test "$PLAY_STATUS" -ne 0
     require 'message names TFTPD_UPLOAD' grep -q 'TFTPD_UPLOAD must be 0 or 1' <<< "$PLAY_OUTPUT"
-    for value in '"a/b"' '".hidden"' '"device1"'; do
+    for value in '"a/b"' '".hidden"' '"device1"' '"device1/a/b"' '"device1/.."' '"device1/"'; do
         play "$c4" "${extra%\}}"',"TFTPD_UPLOAD":1,"TFTPD_UPLOAD_DIR":'"$value"'}'
         require "upload directory name $value fails" test "$PLAY_STATUS" -ne 0
         require 'message names TFTPD_UPLOAD_DIR' grep -q 'TFTPD_UPLOAD_DIR must be a name' <<< "$PLAY_OUTPUT"
@@ -175,6 +175,22 @@ function main {
         --local-file /opt/atftp/atftpd.conf 127.0.0.1 69
     require 'upload to the configured directory is stored whole' \
         inside "$c5" cmp -s /opt/atftp/atftpd.conf "/srv/tftp/$UPLOAD_NAME/probe"
+
+    # The upload directory moves into a device directory on the installed service.
+    run docker exec "$c5" systemctl stop atftpd.socket atftpd.service
+    play "$c5" "${extra%\}}"',"TFTPD_UPLOAD":1,"TFTPD_UPLOAD_DIR":"device1/'"$UPLOAD_NAME"'"}'
+    require 'rerun with an upload directory inside device1 exits zero' test "$PLAY_STATUS" -eq 0
+    require 'unit permits writes to the directory inside device1' \
+        inside "$c5" grep -qx "ReadWritePaths=/srv/tftp/device1/$UPLOAD_NAME" /etc/systemd/system/atftpd.service
+    require 'device1 stays root:root 0755' \
+        test "$(inside "$c5" stat -c '%U:%G %a' /srv/tftp/device1)" = 'root:root 755'
+    require 'directory inside device1 is atftp:atftp 0755' \
+        test "$(inside "$c5" stat -c '%U:%G %a' "/srv/tftp/device1/$UPLOAD_NAME")" = 'atftp:atftp 755'
+    run docker exec "$c5" systemctl start atftpd.socket
+    run docker exec "$c5" /opt/atftp/bin/atftp --tftp-timeout 2 --put --remote-file "device1/$UPLOAD_NAME/probe" \
+        --local-file /opt/atftp/atftpd.conf 127.0.0.1 69
+    require 'upload to the directory inside device1 is stored whole' \
+        inside "$c5" cmp -s /opt/atftp/atftpd.conf "/srv/tftp/device1/$UPLOAD_NAME/probe"
 }
 
 trap cleanup EXIT
