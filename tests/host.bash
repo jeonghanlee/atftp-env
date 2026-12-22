@@ -24,7 +24,7 @@ readonly PUBLISHED=device1/probe.txt
 readonly ZONE=public
 declare SERVER='' CLIENT_VM='' SSH_USER='' SOURCE='' PORT=69 NETWORKS_FILE='' UNLISTED_CLIENT='' UNLISTED=''
 declare PLAY_STATUS=0 PLAY_OUTPUT='' AUDIT_START='' BASELINE_RULES=''
-declare -a SSH_BASE=() LISTED=()
+declare -a SSH_BASE=() LISTED=() EXPECTED=()
 
 function usage {
     printf 'Usage: %s --server ADDRESS --client ADDRESS --user NAME (--source ADDRESS | --unlisted-client ADDRESS)' "$0"
@@ -74,7 +74,18 @@ function parse_arguments {
     fi
 }
 
-# Builds LISTED: the client address, then the addresses of the networks file.
+# Builds EXPECTED, the addresses that the zone must hold a rule for, from the arguments by a path other
+# than load_listed: the client address, then the non-blank, non-comment lines of the networks file.
+# A reading error of load_listed therefore changes the list sent to the role but not this one.
+function load_expected {
+    EXPECTED=("$CLIENT_VM")
+    if [[ -n $NETWORKS_FILE ]]; then
+        mapfile -t -O 1 EXPECTED < <(tr -d '\r' < "$NETWORKS_FILE" | sed -e '/^$/d' -e '/^#/d')
+    fi
+}
+
+# Builds LISTED, the list that the role is applied with: the client address, then the addresses of the
+# networks file.
 function load_listed {
     local line
     LISTED=("$CLIENT_VM")
@@ -127,10 +138,10 @@ function extra_vars {
     printf '%s}' "$text"
 }
 
-# Succeeds when each listed address has exactly one rule of the tftp service in the given rules.
+# Succeeds when each expected address has exactly one rule of the tftp service in the given rules.
 function listed_have_one_rule {
     local rules=$1 address line count status=0
-    for address in "${LISTED[@]}"; do
+    for address in "${EXPECTED[@]}"; do
         count=0
         while IFS= read -r line; do
             if [[ $line == *"source address=\"$address\""* && $line == *'service name="tftp"'* ]]; then
@@ -145,11 +156,11 @@ function listed_have_one_rule {
     return "$status"
 }
 
-# Prints the rules of the tftp service whose source address is not listed, one per line.
+# Prints the rules of the tftp service whose source address is not expected, one per line.
 function tftp_rules_outside_list {
     local rules=$1 line source address
     local -A in_list=()
-    for address in "${LISTED[@]}"; do in_list[$address]=1; done
+    for address in "${EXPECTED[@]}"; do in_list[$address]=1; done
     while IFS= read -r line; do
         if [[ $line != *'service name="tftp"'* ]]; then continue; fi
         source=''
@@ -249,6 +260,7 @@ function main {
     local mode context before_rules after_rules boot_before rules_after_play rules_before_running rule
     parse_arguments "$@"
     load_listed
+    load_expected
     printf '[INFO] script SHA-256: %s\n' "$(sha256sum -- "${BASH_SOURCE[0]}" | cut -d' ' -f1)"
     require 'ssh is available' command -v ssh
     require 'tar is available' command -v tar
