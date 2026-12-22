@@ -7,7 +7,7 @@
 # A file given with --networks-file adds more listed addresses; the script then asserts that the zone
 # holds exactly one tftp rule per listed address and no tftp rule for another address beyond those
 # that the zone held before the first role run.
-# Before the first role run the script checks that the zone holds no tftp rule for the unlisted source;
+# Before the first role run the script checks that the zone holds no tftp or atftpd rule for the unlisted source;
 # when it does, the run ends as Incomplete (exit status 2), because no refusal can then be shown.
 # Requires ssh, tar, and ansible-playbook on this host, and sudo without a password on the targets.
 
@@ -182,11 +182,13 @@ function copy_client_to_vm {
         | "${SSH_BASE[@]}" "$SSH_USER@$target" 'sudo tar -C /opt -xf -'
 }
 
-# Succeeds and prints the rule when the given rules hold a tftp rule that names the unlisted source.
-function unlisted_has_tftp_rule {
+# Succeeds and prints the rule when the given rules hold a rule of the tftp service (the default port) or
+# of the atftpd service (the custom port) that names the unlisted source.
+function unlisted_has_service_rule {
     local rules=$1 line
     while IFS= read -r line; do
-        if [[ $line == *"source address=\"$UNLISTED\""* && $line == *'service name="tftp"'* ]]; then
+        if [[ $line == *"source address=\"$UNLISTED\""* \
+            && ( $line == *'service name="tftp"'* || $line == *'service name="atftpd"'* ) ]]; then
             printf '%s\n' "$line"
             return 0
         fi
@@ -291,14 +293,14 @@ function main {
     remote_ok "$SERVER" "sudo firewall-cmd --zone=$ZONE --list-rich-rules"
     rules_before_running=$RUN_OUTPUT
     printf '[INFO] tftp rules running before the role run: %s\n' "$(grep -c 'service name="tftp"' <<< "$rules_before_running" || true)"
-    # P1: with a tftp rule for the unlisted source in the zone, no refusal can be shown.
-    if rule=$(unlisted_has_tftp_rule "$BASELINE_RULES"); then
-        incomplete "the permanent configuration of the zone holds a tftp rule for the unlisted source: $rule"
+    # P1: with a tftp or atftpd rule for the unlisted source in the zone, no refusal can be shown.
+    if rule=$(unlisted_has_service_rule "$BASELINE_RULES"); then
+        incomplete "the permanent configuration of the zone holds a tftp or atftpd rule for the unlisted source: $rule"
     fi
-    if rule=$(unlisted_has_tftp_rule "$rules_before_running"); then
-        incomplete "the running configuration of the zone holds a tftp rule for the unlisted source: $rule"
+    if rule=$(unlisted_has_service_rule "$rules_before_running"); then
+        incomplete "the running configuration of the zone holds a tftp or atftpd rule for the unlisted source: $rule"
     fi
-    record_pass 'P1 the zone holds no tftp rule for the unlisted source'
+    record_pass 'P1 the zone holds no tftp or atftpd rule for the unlisted source'
     play "$(extra_vars 69)"
     require 'T1 role run exits zero' test "$PLAY_STATUS" -eq 0
     remote_ok "$SERVER" 'cd /opt/src/atftp-env && sudo make service.check'
