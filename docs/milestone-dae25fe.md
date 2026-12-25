@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. The next action is the choice of the owner among the Backlog works that are Ready. M20, the role change that removes stale firewall rules, is needed before the client list of the production host first loses an address. M19, the monitoring IOC, follows the design of `docs/IOC_MONITORING.md`; its repository and its plan are not decided. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. M20, the role change that removes stale firewall rules, is In progress: it is implemented and T1 to T4 passed (2026-12-25); its landing is open. It is needed before the client list of the production host first loses an address. In the Backlog, M19, the monitoring IOC, follows the design of `docs/IOC_MONITORING.md`; its repository and its plan are not decided. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits bb2111a, d91195c, and b582cc5. Container results do not establish production-host acceptance or concurrent-device capacity. The commit numbers in this document name commits of the history as rewritten on 2026-12-16. The number dae25fe in the file name and in the Origin lines is a name only; the commit it named now has the number 8a9fbc2.
 
@@ -37,6 +37,7 @@ This document separates implemented behavior, observed verification, and propose
 | M15 | Multicast boot evaluation | Milestone | Conditional | No | none | Evaluated when support in the devices and the network is established. [Detail](#m15---multicast-boot-evaluation). |
 | G3 | Device addresses for the allowed sources | External gate | Complete | No | none | The controls network owner names the record that gives the addresses of the PSC and BLM boot clients. [Detail](#g3---device-addresses-for-the-allowed-sources). |
 | M16 | Allowed sources for the production devices | Milestone | Complete | No | G3, D27, D28, D29, D30, D31, D32, D33, D34, D35, D36, D37, D38, D39, D40, D41, D42, D43, D44, D45 | The allowed-source setting holds the addresses of the PSC and BLM boot clients, a listed device downloads a published file, and an unlisted source is refused. [Detail](#m16---allowed-sources-for-the-production-devices). |
+| M20 | Role removal of firewall rules for sources not in the list | Milestone | In progress | No | D29, D46, D47 | After a run of the role with a shorter list, the zone holds no rule of the service for the removed address, and a request from it is refused. [Detail](#m20---role-removal-of-firewall-rules-for-sources-not-in-the-list). |
 
 ### Decisions
 
@@ -70,7 +71,7 @@ This document separates implemented behavior, observed verification, and propose
 | D26 | With uploads on, the following limits are recorded and not removed: every admitted client can fill the file system of the upload directory, replace the file of another client, and download any uploaded file. A separate file system for the upload directory is not required. | 2026-12-17 |
 | D27 | The owner decided that PSC and BLM are the whole set of device types and zones of the boot clients of this service, and that the active rows of the network registry selected by the PSC and BLM host name rules are the record of their addresses. The confirmation of the network owner is not awaited; it is asked for again when M16 starts. | 2026-12-21 |
 | D28 | The plan of M16 does not depend on the target host. The host is chosen when the role is applied; T1 runs on that host and T2 on the Rocky 8.10 virtual machines of the host acceptance. | 2026-12-21 |
-| D29 | M16 does not change the role. The role only adds firewall rules and never removes one, so the checks of M16 read the rules that the zone of the target host holds, and a rule of this service for an address not in the list is removed by hand before the check. Making the role remove such rules is the Backlog work M20. | 2026-12-21 |
+| D29 | M16 does not change the role. The role only adds firewall rules and never removes one, so the checks of M16 read the rules that the zone of the target host holds, and a rule of this service for an address not in the list is removed by hand before the check. Making the role remove such rules is the work M20, whose decision D46 replaces this behavior. | 2026-12-21 |
 | D30 | T2 of M16 applies a list of the production size through the shipped `tests/host.bash`, which gets an option that takes the list of single addresses from a file; a run of the script without the option stays as it is. A hand-built run of the role does not replace it. | 2026-12-21 |
 | D31 | The role is applied to the production server with a variables file and a minimal playbook that both stay outside this repository, in the site configuration. The repository gets no production playbook and no address. | 2026-12-21 |
 | D32 | The checks of T2 of M16 are two assertions of `tests/host.bash`, which extend D30: A1, each address of the list has exactly one rule of the service in the zone, and A2, the rules of the service for the other addresses equal the baseline read before the first role run. | 2026-12-21 |
@@ -87,6 +88,14 @@ This document separates implemented behavior, observed verification, and propose
 | D43 | `TFTPD_UPLOAD_DIR` takes one plain name, as before, or a device directory, a slash, and one plain name. The device directory stays owned by `root`, and only the directory inside it is writable by the service. The role accepts the second form only for a name of `TFTPD_DEVICE_DIRS`. The default stays `upload`. This extends D23 and D24. | 2026-12-22 |
 | D44 | The target host of M16 (D28) is chosen; this repository does not name it, because it is public. The published directory there is the default `/srv/tftp`, and `TFTPD_DIR` stays the override. | 2026-12-22 |
 | D45 | A private repository holds the site configuration of M16 (D31), and the session that owns that repository applies the role from there. The untracked note `work/site-configuration.md` on the operator host names the repository, its files, and that session. This ends D41; `work/site-config/` is no longer the site configuration and may be removed. | 2026-12-22 |
+| D46 | A run of the role removes every rule of its own form for the service whose source is not in `TFTPD_CLIENT_NETWORKS`. It stops before any change when the zone opens the service in another way: the service or its port in the zone, or a rich rule of another form that accepts it. This replaces the part of D29 that the role never removes a rule. | 2026-12-25 |
+| D47 | M20 is also verified on Rocky Linux 8.10 virtual machines, because the changed assertion of `tests/host.bash` runs only there. | 2026-12-25 |
+
+### Assignment History
+
+| Work Identity | From Canonical | To Canonical | Target Commit | Authority Moved At |
+| --- | --- | --- | --- | --- |
+| M20 (Origin dae25fe / M20) | `docs/milestone-dae25fe.md`, Backlog, `master` | `docs/milestone-dae25fe.md`, Milestone, `master` | this synchronization commit | this synchronization commit |
 
 ### Milestone Details
 
@@ -1254,7 +1263,7 @@ Out of scope: any other change to the role, and a change to the firewall design 
 
 Depends on G3, which became Complete on 2026-12-21 (D27); the row resumed as Not started. The host name rules that select the PSC and BLM rows are not stored in any file; at the start of this work they are requested from the controls network owner, together with the confirmation of the device set (D27), and are then kept in the site configuration. The list names single addresses. A subnet is listed only when the owner accepts that it also admits the other devices on that network, which is a security decision of the owner.
 
-The target host is chosen when the role is applied, and the plan does not depend on which host it is (D28); T1 runs on that host and T2 on the virtual machines. The firewall part of the role is not changed: it only adds rules, so the zone is read and any rule of this service for an address not in the list is removed by hand (D29). Making the role remove such rules is the Backlog work M20.
+The target host is chosen when the role is applied, and the plan does not depend on which host it is (D28); T1 runs on that host and T2 on the virtual machines. The firewall part of the role is not changed: it only adds rules, so the zone is read and any rule of this service for an address not in the list is removed by hand (D29). Making the role remove such rules is the work M20.
 
 ##### Implementation Plan
 
@@ -1358,6 +1367,88 @@ Limits of T6. It does not replace T1. The zone, the list of simulated source add
 
 Limits of T7. The limits of T6 about the network, SELinux, the board steps, and the BLM files hold here too. The PSC boot scripts were the copies of the PSC setup files, with the board steps replaced; that the script on the target host has the same content was not compared, only its size. The device times that the simulator printed in the final run are not used: the corrected console reader was slow and noticed the end of a boot late. The scripts and the output are kept under `work/m16-evidence/installed-sim/`.
 
+#### M20 - Role removal of firewall rules for sources not in the list
+
+Origin: dae25fe / M20
+Identity History: none
+GitHub Issue: none
+Status: In progress
+
+##### Summary
+
+Make the role remove the firewall rules of the service for sources that are not in `TFTPD_CLIENT_NETWORKS`, so that a change of the list takes effect when the role runs again.
+
+##### Scope
+
+Before this work the role added one rich rule per listed address and never removed one (`ansible/roles/atftp/tasks/firewall.yml`). The change adds a step that reads the permanent rich rules of the zone `TFTPD_FIREWALL_ZONE`, selects those that accept this service (`tftp`, or `atftpd` on a port other than 69) for a source address that is not in the list, removes them, and reloads firewalld. The checks of the role in containers (M8) and on Rocky 8.10 virtual machines (M10) are extended with the removal.
+
+Out of scope: rules of other services and of other zones; the way the list is built (M16); a change of the firewall design (M7, M9).
+
+##### Completion Criteria
+
+- After a run with a list shorter than the one before it, the zone holds no rule of this service for the removed address, and a request from that address is refused.
+- The rules of the listed sources, and the rules of other services in the zone, are unchanged by the run.
+- A second run with the same list changes no rule.
+
+##### Dependencies And Decisions
+
+Depends on D29, which kept this change out of M16, and on D46 and D47. No M or G dependency. Moved from the Backlog on 2026-12-25, see Assignment History. The work is to be done before the list of the production server is first changed after the first application in M16, because from then on a removed device stays admitted until its rule is removed by hand.
+
+##### Implementation Plan
+
+Plan Status: accepted
+Plan Acceptance: 2026-12-25, owner acceptance in session, with both proposed points (D46, D47)
+Implementation Authorization: 2026-12-25, owner authorization in session
+Superseded Plan Artifacts: none
+
+Facts read on 2026-12-25 in a Rocky Linux 8.10 container with firewalld 0.9.11:
+
+- firewalld keeps the address of a rich rule as it was written. `192.0.2.10` and `192.0.2.10/32` are two rules, and a query for one spelling does not find the other.
+- A rule is removed with exactly the text that `--list-rich-rules` prints.
+- Rules of other forms can also accept the service: a rule with a log or a priority, a rule with `source NOT address`, a rule without a source, and a rule for UDP port 69. The role writes none of these.
+- `tests/host.bash` asserts that the rules of other addresses equal the baseline (A2 of D32). The removal makes that assertion fail when the baseline holds such a rule.
+
+1. In `ansible/roles/atftp/tasks/firewall.yml`, after the missing rules are added, read the permanent rich rules of the zone. Select the rules that have exactly the form the role writes, for the service of the configured port, and that are not one of the rules built from `TFTPD_CLIENT_NETWORKS`. Remove each with its printed text and name it in the output. The additions and the removals take effect in one reload at the end, so a listed address stays admitted during the run, also when only its spelling in the list changed. Closes with T1 and T2.
+2. In `ansible/roles/atftp/tasks/preflight.yml`, stop before any change when the zone lists the service of the configured port or that port itself, or holds a rule of another form that accepts the service (D46). The permanent and the running configuration are both read. The message names the entry. The role does not remove such an entry, because it did not write it. Without this step a removed address stays admitted through that entry, and the first completion criterion does not hold. Closes with T3.
+3. Extend `tests/role-network.bash` with the removal and the refusal, and `tests/role.bash` with the rules that must stay and the preflight cases. Closes with T1 to T3 and the two mutations.
+4. Change A2 of `tests/host.bash`: after the role run no other address has a rule of the service. The run also removes the rules that earlier tests left on the server, so the zone is read before the run and restored after it, as in D39. Closes with T4.
+5. State the removal in the comment of `TFTPD_CLIENT_NETWORKS` in `ansible/roles/atftp/defaults/main.yml`, and record the decision that replaces D29. After the push, tell the session that owns the site configuration (D45) that its manual removal is no longer needed. Closes with the review of the changed text.
+
+Not part of the plan: a rule that exists only in the running configuration, which the next reload drops; and rules of the service of another port after `TFTPD_PORT` was changed, because no server listens there.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Network integration | In `tests/role-network.bash`, apply the role with the networks of both clients and download from each. Apply it again with one of them, and read the permanent and the running rich rules. Download from each client again. | Rocky 8.10 server container and two client containers on their own networks | Both clients download the file before the second run. After it, the zone holds only the rule of the listed network, the listed client still downloads, and the other client receives nothing. |
+| T2 | Integration | In `tests/role.bash`, add to the zone a rule of another service, a rule that rejects the tftp service, and a rule for an address of the list in another spelling. Apply the role, read the rules, apply it again with the same list, and read them again. | Rocky 8.10 container with systemd and firewalld | The first two rules stay. The third is replaced by the spelling of the list. In the second run no firewall task reports a change, and the rules are equal. |
+| T3 | Integration | In `tests/role.bash`, apply the role to a zone that lists the `tftp` service, to a zone that lists its port, and to a zone with each other form that accepts the service. | Same | Each run fails before any change, and the message names the entry. |
+| T4 | Host acceptance | Run `tests/host.bash` on a server whose zone holds a rule of the service for an address outside the list. | Rocky 8.10 virtual machines with firewalld and SELinux active | The script passes with the changed A2, and the rule of the other address is gone. |
+
+Size of the test: 4 checks, 2 mutations, and 1 run of each of the three scripts on the final code. The two mutations run on scratch copies of the role: without the removal step, T1 must fail at the refused download; with a selection that ignores the service name, T2 must fail at the rule of the other service.
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-25T10:11:25Z (2026-12-25 02:11 PST) to 10:15:26Z | Rocky 8.10 server containers and two client containers on their own networks | Pass | `tests/role-network.bash`: 26 of 26 checks. Both clients downloaded with both networks listed. After the run with the shorter list the remaining client downloaded, the other received nothing, and the permanent and the running rules held only the remaining network. The log SHA-256 begins `f5af5e65`. |
+| T2 | 2026-12-25T10:30:43Z (2026-12-25 02:30 PST) to 10:40:20Z | Rocky 8.10 containers with systemd and firewalld | Pass | `tests/role.bash`: 102 of 102 checks, T3 included. The rule of another service and the rule that rejects the tftp service stayed, the other spelling of a listed address was replaced, and the second run changed no rule. The log SHA-256 begins `59c29b94`. An earlier run at 10:00:28Z also passed, but its check of the entry in the T3 message could not fail for the service name; the check was corrected before this run. |
+| T3 | Same run as T2 | Same | Pass | The role stopped for each of the 7 entries in the running zone (the service, its port, and 5 rules of other forms) and for the service in the permanent zone only. Each message for the 7 entries named the entry, and no checkout was made. |
+| T4 | 2026-12-25T10:30:43Z (2026-12-25 02:30 PST) to 10:32:24Z | Two Rocky 8.10 virtual machines with firewalld and SELinux active | Pass | `tests/host.bash`: 50 of 50 checks, the reboot included. The zone held one rule for an address outside the list before the role run and none after it. No AVC record. The script SHA-256 begins `b61ea364` and the log `69b4b69e`. |
+
+##### Closure Evidence
+
+This work is not closed: the landing of the change is open.
+
+| Mutation | Observed At | Result |
+| --- | --- | --- |
+| M-1, no rule is selected for removal | 2026-12-25T10:15:34Z (2026-12-25 02:15 PST) | As expected: `tests/role-network.bash` failed at the check that the client of the removed network does not receive the file; exit status 1. |
+| M-2, the selection ignores the service name | 2026-12-25T10:20:13Z (2026-12-25 02:20 PST) | As expected: `tests/role.bash` failed at the check that the rule of another service stays; exit status 1. |
+
+The role was not changed between these runs and those of T1 to T4. After M-1, M-2, and T1, only the check of T3 in `tests/role.bash` and comments of the other two scripts changed. The logs and the SHA-256 values of the tested files are kept under `work/m20-evidence/`.
+
+Limits. Of the checks of T3, only the one that the message names the entry was seen failing, on a role whose message left the entry out. The role does not detect three other ways to open the service: a range of ports that includes the port, another service definition that includes the port, and a zone whose default target accepts everything.
+
 ## Backlog
 
 ### Work
@@ -1366,7 +1457,6 @@ Limits of T7. The limits of T6 about the network, SELinux, the board steps, and 
 | --- | --- | --- | --- | --- | --- | --- |
 | M17 | Many-client U-Boot emulation as a load generator | Milestone | Deferred | No | none | A trial shows that U-Boot clients, each with its own source address, run in the hundreds on one host and fetch files with the U-Boot TFTP command. [Detail](#m17---many-client-u-boot-emulation-as-a-load-generator). |
 | M19 | EPICS IOC monitoring implementation | Milestone | Not started | Yes | M4 | A monitoring IOC runs the download probe of the design against the real service and passes the 8 acceptance tests of the design on a real IOC. [Detail](#m19---epics-ioc-monitoring-implementation). |
-| M20 | Role removal of firewall rules for sources not in the list | Milestone | Not started | Yes | D29 | After a run of the role with a shorter list, the zone holds no rule of the service for the removed address, and a request from it is refused. [Detail](#m20---role-removal-of-firewall-rules-for-sources-not-in-the-list). |
 
 ### Backlog Details
 
@@ -1488,62 +1578,6 @@ To be written when the work leaves the Backlog.
 | T6 | Not run | Same | Pending | The work is not started. |
 | T7 | Not run | Same | Pending | The work is not started. |
 | T8 | Not run | Same | Pending | The work is not started. |
-
-##### Closure Evidence
-
-None.
-
-#### M20 - Role removal of firewall rules for sources not in the list
-
-Origin: dae25fe / M20
-Identity History: none
-GitHub Issue: none
-Status: Not started
-
-##### Summary
-
-Make the role remove the firewall rules of the service for sources that are not in `TFTPD_CLIENT_NETWORKS`, so that a change of the list takes effect when the role runs again.
-
-##### Scope
-
-The role adds one rich rule per listed address and never removes one (`ansible/roles/atftp/tasks/firewall.yml`). The change adds a step that reads the permanent rich rules of the zone `TFTPD_FIREWALL_ZONE`, selects those that accept this service (`tftp`, or `atftpd` on a port other than 69) for a source address that is not in the list, removes them, and reloads firewalld. The checks of the role in containers (M8) and on Rocky 8.10 virtual machines (M10) are extended with the removal.
-
-Out of scope: rules of other services and of other zones; the way the list is built (M16); a change of the firewall design (M7, M9).
-
-##### Completion Criteria
-
-- After a run with a list shorter than the one before it, the zone holds no rule of this service for the removed address, and a request from that address is refused.
-- The rules of the listed sources, and the rules of other services in the zone, are unchanged by the run.
-- A second run with the same list changes nothing.
-
-##### Dependencies And Decisions
-
-Depends on D29, which keeps this change out of M16. No M or G dependency. The work is to be done before the list of the production server is first changed after the first application in M16, because from then on a removed device stays admitted until its rule is removed by hand.
-
-##### Implementation Plan
-
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
-Superseded Plan Artifacts: none
-
-To be written when the work leaves the Backlog.
-
-##### Test Plan
-
-| Label | Layer | Method | Environment | Expected Result |
-| --- | --- | --- | --- | --- |
-| T1 | Network integration | Apply the role with a list of three addresses, apply it again with two of them, and read the rich rules of the zone. Send a request from the address that was removed. | Rocky 8.10 server container and client containers, as in the network acceptance of the role | The zone holds no rule for the removed address, and its request is refused. |
-| T2 | Network integration | Add a rule of another service to the zone, apply the role twice with the same list, and read the rules of the zone after each run. | Same | The rule of the other service and the rules of the listed addresses stay, and the second run reports no change. |
-| T3 | Host acceptance | Repeat T1 and T2 with the server virtual machine and a client virtual machine. | Rocky 8.10 virtual machines with firewalld and SELinux active, as in the host acceptance | Same as T1 and T2. |
-
-##### Verification Results
-
-| Label | Observed At | Environment | Result | Evidence |
-| --- | --- | --- | --- | --- |
-| T1 | Not run | Rocky 8.10 server container and client containers | Pending | The work is not started. |
-| T2 | Not run | Same | Pending | The work is not started. |
-| T3 | Not run | Rocky 8.10 virtual machines with firewalld and SELinux active | Pending | The work is not started. |
 
 ##### Closure Evidence
 
