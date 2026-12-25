@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, M4 (EPICS IOC monitoring design) is In progress; its plan is accepted and its implementation is authorized (2026-12-20). Steps 1 to 3 of the plan are written in `docs/IOC_MONITORING.md` and pushed in commit b759101; T1 (design review) first failed on three missing rules, which were then added to the page; its second run passed, see the T1 rows in Verification Results. The added rules were reviewed by second-person passes before they were committed. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M15 waits for its condition and M6 waits for G1. M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. The next action here is the decision of the owner to close M4, whose three steps are done and whose T1 passed. M20 in the Backlog is Ready and does not wait for M4. It is the role change that removes stale firewall rules, and it is needed before the client list of the production host first loses an address. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. The next action is the choice of the owner among the Backlog works that are Ready. M20, the role change that removes stale firewall rules, is needed before the client list of the production host first loses an address. M19, the monitoring IOC, follows the design of `docs/IOC_MONITORING.md`; its repository and its plan are not decided. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits bb2111a, d91195c, and b582cc5. Container results do not establish production-host acceptance or concurrent-device capacity. The commit numbers in this document name commits of the history as rewritten on 2026-12-16. The number dae25fe in the file name and in the Origin lines is a name only; the commit it named now has the number 8a9fbc2.
 
@@ -20,7 +20,7 @@ This document separates implemented behavior, observed verification, and propose
 | M1 | Download-only service baseline | Milestone | Complete | No | none | Implemented service and Bash verification; container checks passed. [Detail](#m1---download-only-service-baseline). |
 | M2 | Document and prepare baseline commit | Milestone | Complete | No | M1 | Baseline documentation and commit preparation completed; three commits published on 2026-10-10. [Detail](#m2---document-and-prepare-baseline-commit). |
 | M3 | Published directory policy | Milestone | Complete | No | D9, D10 | Reviewable policy defines ownership, publication, and recursive checks. [Detail](#m3---published-directory-policy). |
-| M4 | EPICS IOC monitoring design | Milestone | In progress | No | none | Reviewable design defines real TFTP probes, PVs, alarms, and failure tests. [Detail](#m4---epics-ioc-monitoring-design). |
+| M4 | EPICS IOC monitoring design | Milestone | Complete | No | none | Reviewable design defines real TFTP probes, PVs, alarms, and failure tests. [Detail](#m4---epics-ioc-monitoring-design). |
 | M5 | Concurrent boot capacity plan | Milestone | Complete | No | D18, D19, D20, D21 | Approved measurement criteria and repeatable real-client load procedure. [Detail](#m5---concurrent-boot-capacity-plan). |
 | G1 | Representative device information and access | External gate | Open | No | none | Device owners provide boot information and access to representative BLM and PSC devices. [Detail](#g1---representative-device-information-and-access). |
 | M6 | U-Boot device acceptance | Milestone | Blocked | No | G1 | Actual downloads, boot, and recovery meet device-specific criteria. [Detail](#m6---u-boot-device-acceptance). |
@@ -277,7 +277,7 @@ Completed 2026-12-09. Deliverables: `docs/PERMISSIONS.md` (publication rules and
 Origin: dae25fe / M4
 Identity History: none
 GitHub Issue: none
-Status: In progress
+Status: Complete
 
 ##### Summary
 
@@ -297,7 +297,7 @@ Out of scope: Assuming a successful download proves disk capacity or internal pr
 
 ##### Dependencies And Decisions
 
-None. PV names and alarm thresholds remain design choices. Repository placement and implementation approach are not part of this work; they belong to the separate work M19 in the Backlog.
+None. `docs/IOC_MONITORING.md` sets the PV names and the default alarm thresholds; the site prefix `$(P)` is set by the IOC. Repository placement and implementation approach are not part of this work; they belong to the separate work M19 in the Backlog.
 
 ##### Implementation Plan
 
@@ -331,7 +331,7 @@ Progress on 2026-12-20, steps 2 and 3: `docs/IOC_MONITORING.md` holds the status
 
 ##### Closure Evidence
 
-None.
+Completed 2026-12-25 by owner decision. Deliverable: `docs/IOC_MONITORING.md`, landed in commit b759101 and completed in commit e48aab4, which carries the second T1 result. Observed 2026-12-25T09:48:06Z (2026-12-25 01:48 PST) after `git fetch`: both commits are on `origin/master`, and the page is unchanged since e48aab4. The three completion criteria are met by its sections on the download probe, the observable results, the status PVs, the scheduling, the stale results, the startup and shutdown, and the alarm behavior. No IOC exists yet: the implementation and the 8 acceptance tests on a real IOC are the Backlog work M19.
 
 #### M5 - Concurrent boot capacity plan
 
@@ -1365,7 +1365,7 @@ Limits of T7. The limits of T6 about the network, SELinux, the board steps, and 
 | ID | Work unit | Type | Status | Ready | Deps | Done when / Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | M17 | Many-client U-Boot emulation as a load generator | Milestone | Deferred | No | none | A trial shows that U-Boot clients, each with its own source address, run in the hundreds on one host and fetch files with the U-Boot TFTP command. [Detail](#m17---many-client-u-boot-emulation-as-a-load-generator). |
-| M19 | EPICS IOC monitoring implementation | Milestone | Not started | No | M4 | A monitoring IOC runs the download probe of the design against the real service and passes the 8 acceptance tests of the design on a real IOC. [Detail](#m19---epics-ioc-monitoring-implementation). |
+| M19 | EPICS IOC monitoring implementation | Milestone | Not started | Yes | M4 | A monitoring IOC runs the download probe of the design against the real service and passes the 8 acceptance tests of the design on a real IOC. [Detail](#m19---epics-ioc-monitoring-implementation). |
 | M20 | Role removal of firewall rules for sources not in the list | Milestone | Not started | Yes | D29 | After a run of the role with a shorter list, the zone holds no rule of the service for the removed address, and a request from it is refused. [Detail](#m20---role-removal-of-firewall-rules-for-sources-not-in-the-list). |
 
 ### Backlog Details
@@ -1450,7 +1450,7 @@ Out of scope: changes to the TFTP service; the capacity measurement (M5, M13); d
 
 ##### Dependencies And Decisions
 
-Depends on M4: the design is the specification of this work. Decision 2026-12-21 (2026-12-20 PST): the implementation is separate from M4 and is recorded here in the Backlog; it is not started.
+Depends on M4, which is Complete: the design is the specification of this work. Decision 2026-12-21 (2026-12-20 PST): the implementation is separate from M4 and is recorded here in the Backlog; it is not started.
 
 Repository placement and implementation approach are not decided. The options discussed with the owner on 2026-12-21 (2026-12-20 PST) are a separate repository for the IOC, with the design page staying in this repository; a subdirectory of this repository; and an existing IOC repository. The owner has not chosen one.
 
