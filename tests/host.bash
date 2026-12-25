@@ -5,8 +5,9 @@
 # unlisted source is this host (--source) or a second client virtual machine (--unlisted-client).
 # Addresses and the SSH user are arguments and are never stored.
 # A file given with --networks-file adds more listed addresses; the script then asserts that the zone
-# holds exactly one tftp rule per listed address and no tftp rule for another address beyond those
-# that the zone held before the first role run.
+# holds exactly one tftp rule per listed address and no tftp rule for another address.
+# The role removes the tftp and atftpd rules that the zone holds for other addresses. Save the permanent rich
+# rules of the zone before the run, and restore them after it when the server needs them.
 # Before the first role run the script checks that the zone holds no tftp or atftpd rule for the unlisted source;
 # when it does, the run ends as Incomplete (exit status 2), because no refusal can then be shown.
 # Requires ssh, tar, and ansible-playbook on this host, and sudo without a password on the targets.
@@ -297,8 +298,8 @@ function main {
     # T1: install, then compare the service check, the device directories, and the SELinux report.
     # A repeated run starts from a stopped socket, as on a first installation.
     remote_ok "$SERVER" 'sudo systemctl stop atftpd.socket 2>/dev/null || true'
-    # The baseline is the permanent configuration of the zone before the first role run; the running
-    # configuration is printed beside it as evidence of any difference between the two.
+    # The baseline is the permanent configuration of the zone before the first role run. The role removes the
+    # rules of other addresses in it; the count of the running configuration is printed beside it.
     remote_ok "$SERVER" "sudo firewall-cmd --permanent --zone=$ZONE --list-rich-rules"
     BASELINE_RULES=$RUN_OUTPUT
     printf '[INFO] tftp rules in the baseline: %s\n' "$(grep -c 'service name="tftp"' <<< "$BASELINE_RULES" || true)"
@@ -336,8 +337,8 @@ function main {
         "$(tftp_rules_outside_list "$BASELINE_RULES" | sort | tr '\n' ' ')"
     printf '[INFO] tftp rules of other addresses after the role run: %s\n' \
         "$(tftp_rules_outside_list "$rules_after_play" | sort | tr '\n' ' ')"
-    require 'T1 A2 the tftp rules of other addresses equal the baseline' \
-        test "$(tftp_rules_outside_list "$rules_after_play" | sort)" = "$(tftp_rules_outside_list "$BASELINE_RULES" | sort)"
+    require 'T1 A2 no other address has a tftp rule after the role run' \
+        test -z "$(tftp_rules_outside_list "$rules_after_play")"
     remote_ok "$SERVER" 'getenforce'
     mode=${RUN_OUTPUT,,}
     remote_ok "$SERVER" 'ls -Zd /srv/tftp'

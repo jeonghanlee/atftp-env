@@ -52,7 +52,7 @@
     atftp_rich_rule: >-
       rule family="{{ 'ipv6' if ':' in atftp_network else 'ipv4' }}"
       source address="{{ atftp_network }}"
-      service name="{{ 'tftp' if TFTPD_PORT | int == 69 else 'atftpd' }}"
+      service name="{{ atftp_firewall_service }}"
       accept
   register: atftp_rules
   changed_when: false
@@ -72,8 +72,34 @@
     atftp_rich_rule: >-
       rule family="{{ 'ipv6' if ':' in atftp_network else 'ipv4' }}"
       source address="{{ atftp_network }}"
-      service name="{{ 'tftp' if TFTPD_PORT | int == 69 else 'atftpd' }}"
+      service name="{{ atftp_firewall_service }}"
       accept
+  changed_when: true
+  notify: Reload firewalld
+
+# firewalld keeps the address of a rule as it was written, so the text decides: a
+# listed address in another spelling has its own rule by now. The additions and
+# the removals take effect together in the reload below.
+- name: Read the permanent rich rules of the zone
+  ansible.builtin.command:
+    argv: [firewall-cmd, --permanent, "--zone={{ TFTPD_FIREWALL_ZONE }}", --list-rich-rules]
+  register: atftp_zone_rules
+  changed_when: false
+
+- name: Remove the rich rules of sources that are not listed
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --permanent
+      - "--zone={{ TFTPD_FIREWALL_ZONE }}"
+      - "--remove-rich-rule={{ atftp_unlisted_rule }}"
+  loop: >-
+    {{ atftp_zone_rules.stdout_lines
+    | select('match', atftp_role_rule)
+    | reject('search', ' source address="(' ~ (TFTPD_CLIENT_NETWORKS | map('string') | map('regex_escape') | join('|')) ~ ')" ')
+    | list }}
+  loop_control:
+    loop_var: atftp_unlisted_rule
   changed_when: true
   notify: Reload firewalld
 

@@ -1,5 +1,8 @@
 ---
 # Required. The role stops before any change while either is empty or invalid.
+# TFTPD_CLIENT_NETWORKS is the whole list of admitted sources: a run removes the rule of
+# the service for every source that is not in it, and stops when the zone opens the
+# service in another way.
 TFTPD_CLIENT_NETWORKS: []
 TFTPD_FIREWALL_ZONE: ""
 

@@ -1,0 +1,5 @@
+---
+# The firewalld service of the configured port, and the exact form of the rich rule that
+# the role writes for one source of that service.
+atftp_firewall_service: "{{ 'tftp' if TFTPD_PORT | int == 69 else 'atftpd' }}"
+atftp_role_rule: '^rule family="ipv[46]" source address="[^"]+" service name="{{ atftp_firewall_service }}" accept$'

@@ -80,3 +80,29 @@
       - ansible_facts.services['firewalld.service'].state == 'running'
     quiet: true
     fail_msg: "firewalld is not active; start it before installing atftpd."
+
+- name: Read the services, ports, and rich rules of the zone, permanent and running
+  ansible.builtin.command:
+    argv: "{{ ['firewall-cmd', '--zone=' ~ TFTPD_FIREWALL_ZONE, item.1] + item.0 }}"
+  loop: "{{ [['--permanent'], []] | product(['--list-services', '--list-ports', '--list-rich-rules']) | list }}"
+  loop_control:
+    label: "{{ item.1 }} {{ item.0 | join }}"
+  register: atftp_zone_entries
+  changed_when: false
+
+# The role writes and removes only its own form of rule. Any other entry that opens the
+# service would keep admitting a source that is not listed.
+- name: Refuse a zone that opens the service in another way
+  ansible.builtin.assert:
+    that:
+      - atftp_other_openings | length == 0
+    quiet: true
+    fail_msg: "The zone {{ TFTPD_FIREWALL_ZONE }} opens the TFTP service in another way than the rules of this role: {{ atftp_other_openings | join('; ') }}. Remove this from the zone, permanent and running, before installing atftpd."
+  vars:
+    atftp_zone_lists: "{{ atftp_zone_entries.results | rejectattr('item.1', 'equalto', '--list-rich-rules') | map(attribute='stdout') | join(' ') }}"
+    atftp_zone_all_rules: "{{ atftp_zone_entries.results | selectattr('item.1', 'equalto', '--list-rich-rules') | map(attribute='stdout_lines') | flatten }}"
+    atftp_service_match: ' (service name="{{ atftp_firewall_service }}"|port port="{{ TFTPD_PORT }}" protocol="udp") .*accept( |$)'
+    atftp_other_openings: >-
+      {{ (atftp_zone_lists.split() | select('in', [atftp_firewall_service, TFTPD_PORT ~ '/udp']) | list
+      + (atftp_zone_all_rules | select('search', atftp_service_match) | reject('match', atftp_role_rule) | list))
+      | unique }}

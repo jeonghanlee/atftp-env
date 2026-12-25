@@ -2,7 +2,8 @@
 
 # Verifies the firewalld rules created by the Ansible role with real TFTP clients.
 # One Rocky Linux server container per port is attached to two Docker networks; a client container
-# sits on each network. Only the first network is listed in TFTPD_CLIENT_NETWORKS.
+# sits on each network. Only the first network is listed in TFTPD_CLIENT_NETWORKS, except in T4, which
+# lists both and then removes the second one.
 # Requires docker, ansible-playbook, and the community.docker collection on this host.
 
 set -euo pipefail
@@ -79,6 +80,15 @@ function play {
     printf '%s\n' "$PLAY_OUTPUT" >> "$WORKSPACE/play.log"
 }
 
+# Applies the role with another list to an installed server. The service is stopped first, because the
+# check at the end of the role refuses a server from before the run.
+function apply_list {
+    local name=$1 networks=$2
+    run docker exec "$name" systemctl stop atftpd.socket atftpd.service
+    play "$name" '{"TFTPD_CLIENT_NETWORKS":'"$networks"',"TFTPD_FIREWALL_ZONE":"public"}'
+    run docker exec "$name" systemctl start atftpd.socket
+}
+
 # Downloads the published file inside a client container with the shipped client script.
 function download {
     local client=$1 host=$2 port=$3
@@ -114,7 +124,7 @@ function record_helper {
 
 function main {
     local s1=atftp-role-srv-default s2=atftp-role-srv-custom ca=atftp-role-cli-listed cb=atftp-role-cli-unlisted
-    local extra a1 b1 a2 b2
+    local extra a1 b1 a2 b2 rule
     require 'docker is available' command -v docker
     require 'ansible-playbook is available' command -v ansible-playbook
     WORKSPACE=$(mktemp -d "$TEST_ROOT/work/tmp/atftp-role-net.XXXXXX")
@@ -182,6 +192,26 @@ function main {
     require 'T3 downloaded file is byte-identical' grep -q 'download content matches' <<< "$RUN_OUTPUT"
     download "$cb" "$b2" "$PORT_CUSTOM"
     require 'T3 unlisted client does not receive the file on the custom port' test "$RUN_STATUS" -ne 0
+
+    # T4: a network that leaves the list loses its rule, and its client is refused. The downloads
+    # with both networks listed show that the refusal comes from the shorter list.
+    apply_list "$s1" '["'"$SUBNET_LISTED"'","'"$SUBNET_UNLISTED"'"]'
+    require 'T4 role run with both networks exits zero' test "$PLAY_STATUS" -eq 0
+    download "$ca" "$a1" 69
+    require 'T4 first client downloads while both networks are listed' test "$RUN_STATUS" -eq 0
+    download "$cb" "$b1" 69
+    require 'T4 second client downloads while both networks are listed' test "$RUN_STATUS" -eq 0
+    apply_list "$s1" '["'"$SUBNET_LISTED"'"]'
+    require 'T4 role run with the shorter list exits zero' test "$PLAY_STATUS" -eq 0
+    download "$ca" "$a1" 69
+    require 'T4 client of the remaining network still downloads' test "$RUN_STATUS" -eq 0
+    download "$cb" "$b1" 69
+    require 'T4 client of the removed network does not receive the file' test "$RUN_STATUS" -ne 0
+    rule='rule family="ipv4" source address="'"$SUBNET_LISTED"'" service name="tftp" accept'
+    require 'T4 permanent rules hold only the remaining network' \
+        test "$(docker exec "$s1" firewall-cmd --permanent --zone=public --list-rich-rules)" = "$rule"
+    require 'T4 running rules hold only the remaining network' \
+        test "$(docker exec "$s1" firewall-cmd --zone=public --list-rich-rules)" = "$rule"
 }
 
 trap cleanup EXIT

@@ -14,6 +14,19 @@ readonly PLAY_TIMEOUT=1800
 readonly READY_TIMEOUT=60
 readonly NETWORKS='["192.0.2.0/24","198.51.100.0/24"]'
 readonly UPLOAD_NAME=incoming
+readonly RULE_OTHER_SERVICE='rule family="ipv4" source address="203.0.113.6" service name="ssh" accept'
+readonly RULE_REJECT='rule family="ipv4" source address="203.0.113.5" service name="tftp" reject'
+readonly RULE_OTHER_SPELLING='rule family="ipv4" source address="198.51.100.7/32" service name="tftp" accept'
+# Entries that open the service without a rule of the role, as firewall-cmd option and value.
+readonly -a OTHER_OPENINGS=(
+    'service=tftp'
+    'port=69/udp'
+    'rich-rule=rule service name="tftp" accept'
+    'rich-rule=rule family="ipv4" source NOT address="203.0.113.3" service name="tftp" accept'
+    'rich-rule=rule priority="-5" family="ipv4" source address="203.0.113.2" service name="tftp" accept'
+    'rich-rule=rule family="ipv4" source address="203.0.113.1" service name="tftp" log prefix="t" level="info" accept'
+    'rich-rule=rule family="ipv4" source address="203.0.113.4" port port="69" protocol="udp" accept'
+)
 declare -a CONTAINERS=()
 declare PLAY_STATUS=0 PLAY_OUTPUT=''
 
@@ -58,6 +71,12 @@ function inside {
     docker exec "$name" "$@"
 }
 
+# Counts the results "changed" of the two tasks that add and remove rules in the last role run.
+function changed_rule_tasks {
+    awk '/^TASK /{rule = /Add the missing rich rules|Remove the rich rules of sources/} rule && /^changed:/{n++} END{print n + 0}' \
+        <<< "$PLAY_OUTPUT"
+}
+
 function main {
     local c1=atftp-role-t1 c2=atftp-role-t2 c3=atftp-role-t3 c4=atftp-role-t4 c5=atftp-role-t5
     local before after rules extra setting value
@@ -98,6 +117,30 @@ function main {
     require 'T5 second run exits zero' test "$PLAY_STATUS" -eq 0
     after=$(inside "$c1" bash -c 'stat -c "%n %U:%G %a" /srv/tftp/* ; firewall-cmd --zone=public --list-rich-rules | sort')
     require 'T5 directories and rules are unchanged' test "$before" = "$after"
+
+    # T6: the role replaces another spelling of a listed address and leaves the rules that it does not
+    # own: a rule of another service, and a rule that rejects the tftp service.
+    for value in "$RULE_OTHER_SERVICE" "$RULE_REJECT" "$RULE_OTHER_SPELLING"; do
+        run docker exec "$c1" firewall-cmd --permanent --zone=public --add-rich-rule="$value"
+    done
+    run docker exec "$c1" firewall-cmd --reload
+    play "$c1" '{"TFTPD_CLIENT_NETWORKS":["192.0.2.0/24","198.51.100.7"],"TFTPD_FIREWALL_ZONE":"public"}'
+    require 'T6 run with other rules in the zone exits zero' test "$PLAY_STATUS" -eq 0
+    rules=$(inside "$c1" firewall-cmd --permanent --zone=public --list-rich-rules)
+    require 'T6 rule of another service stays' grep -qxF "$RULE_OTHER_SERVICE" <<< "$rules"
+    require 'T6 rule that rejects the tftp service stays' grep -qxF "$RULE_REJECT" <<< "$rules"
+    require 'T6 other spelling of the listed address is removed' test "$(grep -cxF "$RULE_OTHER_SPELLING" <<< "$rules" || true)" -eq 0
+    require 'T6 listed spelling is present' \
+        grep -qxF 'rule family="ipv4" source address="198.51.100.7" service name="tftp" accept' <<< "$rules"
+    require 'T6 four rules in the zone' test "$(wc -l <<< "$rules")" -eq 4
+    require 'T6 removed rules are named in the output' grep -qF '198.51.100.7/32' <<< "$PLAY_OUTPUT"
+    play "$c1" '{"TFTPD_CLIENT_NETWORKS":["192.0.2.0/24","198.51.100.7"],"TFTPD_FIREWALL_ZONE":"public"}'
+    require 'T6 second run with the same list exits zero' test "$PLAY_STATUS" -eq 0
+    require 'T6 second run changes no firewall rule' test "$(changed_rule_tasks)" -eq 0
+    require 'T6 permanent rules are equal after the second run' \
+        test "$(inside "$c1" firewall-cmd --permanent --zone=public --list-rich-rules)" = "$rules"
+    require 'T6 running rules equal the permanent ones' \
+        test "$(inside "$c1" firewall-cmd --zone=public --list-rich-rules | sort)" = "$(sort <<< "$rules")"
 
     # T4, non-default port: the service and the rules follow TFTPD_PORT.
     start_container "$c2"
@@ -161,6 +204,20 @@ function main {
     done
     require 'T3 no checkout after the invalid runs' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c4"
     require 'T3 no firewalld rule after the invalid runs' test -z "$(inside "$c4" firewall-cmd --zone=public --list-rich-rules)"
+
+    # T7: a zone that opens the service in another way stops the role before any change.
+    for value in "${OTHER_OPENINGS[@]}"; do
+        run docker exec "$c4" firewall-cmd --zone=public "--add-${value%%=*}=${value#*=}"
+        play "$c4" "$extra"
+        require "T7 run fails with ${value#*=}" test "$PLAY_STATUS" -ne 0
+        require 'T7 message says that the zone opens the service and names the entry' \
+            grep -qF -- "opens the TFTP service in another way than the rules of this role: ${value#*=}. Remove" <<< "${PLAY_OUTPUT//\\/}"
+        run docker exec "$c4" firewall-cmd --zone=public "--remove-${value%%=*}=${value#*=}"
+    done
+    run docker exec "$c4" firewall-cmd --permanent --zone=public --add-service=tftp
+    play "$c4" "$extra"
+    require 'T7 run fails with the service in the permanent zone only' test "$PLAY_STATUS" -ne 0
+    require 'T7 no checkout after the refused runs' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c4"
 
     # Uploads on with a non-default directory: the unit line, the directory, and a real upload.
     start_container "$c5"
