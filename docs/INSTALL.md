@@ -8,14 +8,15 @@ Run commands from the `atftp-env` repository root as the checkout owner. Make re
 - A supported host running systemd, with sudo access and package repository access.
 - GitHub access for the upstream source checkout.
 - An available listening address and UDP port; the default is all IPv4 interfaces on port 69.
-- Approved client networks and firewall rules covering the complete TFTP exchange, including server-selected UDP transfer ports.
+- No other TFTP server on the host. On a host with the distribution package `tftp-server`, stop and disable `tftp.socket` and `tftp.service`.
+- Approved client networks and firewall rules covering the complete TFTP exchange, including server-selected UDP transfer ports. When firewalld rules limit the client addresses, the zone itself must not list the `tftp` service, because that admits every source in the zone; `sudo firewall-cmd --zone=<zone> --list-services` shows the running list, and the same command with `--permanent` shows the list that the next reload or boot applies. Check both.
 - On SELinux-enforcing hosts, an approved policy and contexts for the executable and published directory. Installation does not configure these.
 - For initial installation, an environment checkout without an existing `atftp-src` directory. `make init` creates that upstream checkout.
 - For an existing installation, use the [update procedure](UPDATE.md).
 
 ## Prepare and install the service
 
-1. Install the build and service packages:
+1. Install the build and service packages. Both commands of this step can also upgrade installed packages, such as `glibc` and `bash`; on a host that runs other services, review the `Upgrading` list before you confirm:
 
    ```bash
    sudo dnf install git make sudo tree which autoconf automake gcc gcc-c++ glibc-devel libtool flex binutils systemd
