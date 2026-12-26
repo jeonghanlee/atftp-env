@@ -56,7 +56,14 @@
       accept
   register: atftp_rules
   changed_when: false
+  check_mode: false
   failed_when: atftp_rules.rc not in [0, 1]
+
+- name: Name the sources whose rules a run would add
+  ansible.builtin.debug:
+    msg: "{{ atftp_rules.results | selectattr('rc', 'equalto', 1) | map(attribute='atftp_network') | list }}"
+  changed_when: true
+  when: ansible_check_mode and atftp_rules.results | selectattr('rc', 'equalto', 1) | list | length > 0
 
 - name: Add the missing rich rules
   ansible.builtin.command:
@@ -85,6 +92,13 @@
     argv: [firewall-cmd, --permanent, "--zone={{ TFTPD_FIREWALL_ZONE }}", --list-rich-rules]
   register: atftp_zone_rules
   changed_when: false
+  check_mode: false
+
+- name: Name the rules that a run would remove
+  ansible.builtin.debug:
+    msg: "{{ atftp_unlisted_rules }}"
+  changed_when: true
+  when: ansible_check_mode and atftp_unlisted_rules | length > 0
 
 - name: Remove the rich rules of sources that are not listed
   ansible.builtin.command:
@@ -93,11 +107,7 @@
       - --permanent
       - "--zone={{ TFTPD_FIREWALL_ZONE }}"
       - "--remove-rich-rule={{ atftp_unlisted_rule }}"
-  loop: >-
-    {{ atftp_zone_rules.stdout_lines
-    | select('match', atftp_role_rule)
-    | reject('search', ' source address="(' ~ (TFTPD_CLIENT_NETWORKS | map('string') | map('regex_escape') | join('|')) ~ ')" ')
-    | list }}
+  loop: "{{ atftp_unlisted_rules }}"
   loop_control:
     loop_var: atftp_unlisted_rule
   changed_when: true

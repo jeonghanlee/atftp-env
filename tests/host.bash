@@ -127,6 +127,17 @@ function play {
     printf '%s\n' "$PLAY_OUTPUT" >> "$WORKSPACE/play.log"
 }
 
+# Prints the source addresses of the tftp and atftpd rules in the baseline that are not expected. The
+# script names them as removed, so that the role accepts their removal.
+function baseline_sources_outside_list {
+    local line
+    while IFS= read -r line; do
+        if [[ $line =~ ^rule\ family=\"ipv[46]\"\ source\ address=\"([^\"]+)\"\ service\ name=\"a?tftpd?\"\ accept$ ]]; then
+            printf '%s\n' "${BASH_REMATCH[1]}"
+        fi
+    done <<< "$BASELINE_RULES" | sort -u | grep -vxF -f <(printf '%s\n' "${EXPECTED[@]}") || true
+}
+
 function extra_vars {
     local port=$1 text address separator=''
     text='{"TFTPD_CLIENT_NETWORKS":['
@@ -134,6 +145,12 @@ function extra_vars {
         text+="$separator\"$address\""
         separator=,
     done
+    text+='],"TFTPD_CLIENT_NETWORKS_REMOVED":['
+    separator=''
+    while IFS= read -r address; do
+        text+="$separator\"$address\""
+        separator=,
+    done < <(baseline_sources_outside_list)
     text+='],"TFTPD_FIREWALL_ZONE":"'"$ZONE"'"'
     if (( port != 69 )); then text+=',"TFTPD_PORT":'"$port"; fi
     printf '%s}' "$text"

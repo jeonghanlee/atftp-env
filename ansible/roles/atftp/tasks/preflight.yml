@@ -10,6 +10,7 @@
     - tftp.service
   register: atftp_enabled
   changed_when: false
+  check_mode: false
   failed_when: false
 
 - name: Read the activity of the distribution TFTP units
@@ -20,6 +21,7 @@
     - tftp.service
   register: atftp_active
   changed_when: false
+  check_mode: false
   failed_when: false
 
 - name: Refuse a distribution TFTP server that is active or enabled
@@ -56,6 +58,7 @@
     argv: [systemctl, is-active, atftpd.socket]
   register: atftp_own_socket
   changed_when: false
+  check_mode: false
   failed_when: false
 
 - name: Require a free listening port or one held for atftpd.socket
@@ -79,7 +82,7 @@
       - "'firewalld.service' in ansible_facts.services"
       - ansible_facts.services['firewalld.service'].state == 'running'
     quiet: true
-    fail_msg: "firewalld is not active; start it before installing atftpd."
+    fail_msg: "firewalld is not active; start it before installing atftpd. A dry run needs it as well, because it reads the zone."
 
 - name: Read the services, ports, and rich rules of the zone, permanent and running
   ansible.builtin.command:
@@ -89,6 +92,7 @@
     label: "{{ item.1 }} {{ item.0 | join }}"
   register: atftp_zone_entries
   changed_when: false
+  check_mode: false
 
 # The role writes and removes only its own form of rule. Any other entry that opens the
 # service would keep admitting a source that is not listed.
@@ -106,3 +110,55 @@
       {{ (atftp_zone_lists.split() | select('in', [atftp_firewall_service, TFTPD_PORT ~ '/udp']) | list
       + (atftp_zone_all_rules | select('search', atftp_service_match) | reject('match', atftp_role_rule) | list))
       | unique }}
+
+# A source that is missing from the list by mistake would lose its access. Its rule is
+# removed only when the source is named as removed, or is a listed host in another spelling.
+- name: Refuse to remove the rule of a source that is not named as removed
+  ansible.builtin.assert:
+    that:
+      - atftp_unnamed_sources | length == 0
+    quiet: true
+    fail_msg: "This run would remove the firewall rules of sources that are not in TFTPD_CLIENT_NETWORKS: {{ atftp_unnamed_sources | join(', ') }}. Add each to TFTPD_CLIENT_NETWORKS when it is missing by mistake, or to TFTPD_CLIENT_NETWORKS_REMOVED when it was taken off on purpose."
+  vars:
+    atftp_permanent_rules: "{{ (atftp_zone_entries.results | selectattr('item.0', 'equalto', ['--permanent']) | selectattr('item.1', 'equalto', '--list-rich-rules') | first).stdout_lines }}"
+    atftp_known_sources: "{{ (TFTPD_CLIENT_NETWORKS + TFTPD_CLIENT_NETWORKS_REMOVED) | map('string') | map('regex_replace', atftp_host_suffix, '') | list }}"
+    atftp_unnamed_sources: "{{ atftp_permanent_rules | select('match', atftp_role_rule) | map('regex_replace', '^.* source address=\"([^\"]+)\" .*$', '\\1') | map('regex_replace', atftp_host_suffix, '') | reject('in', atftp_known_sources) | unique | list }}"
+
+- name: Find an existing checkout
+  ansible.builtin.stat:
+    path: "{{ atftp_checkout_dir }}/.git"
+  register: atftp_checkout
+
+- name: Read the commit of the existing checkout and the commit of the requested version
+  when: atftp_checkout.stat.exists
+  vars:
+    # A version that names no branch or tag is a commit. The last line of a tag is the commit it points to.
+    atftp_wanted: "{{ (atftp_remote.stdout_lines | last).split()[0] if atftp_remote.stdout_lines | length > 0 else atftp_repo_version | string }}"
+  block:
+    - name: Read the commit of the checkout
+      ansible.builtin.command:
+        argv: [git, -C, "{{ atftp_checkout_dir }}", rev-parse, HEAD]
+      register: atftp_head
+      changed_when: false
+      check_mode: false
+
+    - name: Look the requested version up in the repository
+      ansible.builtin.command:
+        argv: [git, ls-remote, "{{ atftp_repo_url }}", "refs/heads/{{ atftp_repo_version }}", "refs/tags/{{ atftp_repo_version }}", "refs/tags/{{ atftp_repo_version }}^{}"]
+      register: atftp_remote
+      changed_when: false
+      check_mode: false
+
+    - name: Refuse a version that the repository does not have
+      ansible.builtin.assert:
+        that:
+          - atftp_wanted is match('^[0-9a-f]{7,40}$')
+        quiet: true
+        fail_msg: "atftp_repo_version {{ atftp_repo_version }} names no branch or tag of {{ atftp_repo_url }} and is not a commit of 7 to 40 hexadecimal digits."
+
+    - name: Refuse a checkout at another commit than the requested version
+      ansible.builtin.assert:
+        that:
+          - atftp_head.stdout.startswith(atftp_wanted)
+        quiet: true
+        fail_msg: "The checkout {{ atftp_checkout_dir }} is at commit {{ atftp_head.stdout }}, and atftp_repo_version {{ atftp_repo_version }} is {{ atftp_wanted }}. Run on the target as root: git -C {{ atftp_checkout_dir }} fetch origin && git -C {{ atftp_checkout_dir }} checkout {{ atftp_wanted }}. Or set atftp_repo_version to the commit of the checkout."

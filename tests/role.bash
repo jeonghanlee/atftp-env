@@ -14,6 +14,8 @@ readonly PLAY_TIMEOUT=1800
 readonly READY_TIMEOUT=60
 readonly NETWORKS='["192.0.2.0/24","198.51.100.0/24"]'
 readonly UPLOAD_NAME=incoming
+# A published commit that is not the head of master.
+readonly OTHER_COMMIT=913113b1a11aa70b4e45dc20834f2a9ee5c92fb1
 readonly RULE_OTHER_SERVICE='rule family="ipv4" source address="203.0.113.6" service name="ssh" accept'
 readonly RULE_REJECT='rule family="ipv4" source address="203.0.113.5" service name="tftp" reject'
 readonly RULE_OTHER_SPELLING='rule family="ipv4" source address="198.51.100.7/32" service name="tftp" accept'
@@ -59,10 +61,29 @@ function start_container {
 
 function play {
     local name=$1 extra=$2
+    shift 2
     PLAY_STATUS=0
     PLAY_OUTPUT=$(cd -- "$TEST_ROOT/tests/role" && ANSIBLE_CONFIG=ansible.cfg timeout "$PLAY_TIMEOUT" \
-        ansible-playbook playbook.yml -i "$name," -c community.docker.docker -e "$extra" 2>&1) || PLAY_STATUS=$?
+        ansible-playbook playbook.yml -i "$name," -c community.docker.docker -e "$extra" "$@" 2>&1) || PLAY_STATUS=$?
     printf '%s\n' "$PLAY_OUTPUT" >> "$WORKSPACE/play.log"
+}
+
+# Prints the output of the named task in the last role run.
+function task_output {
+    awk -v name="$1" '/^TASK /{show = index($0, name)} show' <<< "$PLAY_OUTPUT"
+}
+
+# Runs the role in check mode and shows the differences of files.
+function dry_run {
+    play "$1" "$2" --check --diff
+}
+
+# Prints what a role run can change: packages, accounts, units, files, and the firewall. Ansible keeps
+# its own temporary files under /root/.ansible, and the package manager its cache under /var.
+function snapshot {
+    docker exec "$1" bash -c 'rpm -qa | sort; sha256sum /etc/passwd /etc/group
+        ls -lR --time-style=full-iso /srv /opt /etc/systemd/system /etc/firewalld 2>/dev/null
+        firewall-cmd --permanent --zone=public --list-all; firewall-cmd --zone=public --list-all; systemctl is-active atftpd.socket || true'
 }
 
 function inside {
@@ -79,7 +100,7 @@ function changed_rule_tasks {
 
 function main {
     local c1=atftp-role-t1 c2=atftp-role-t2 c3=atftp-role-t3 c4=atftp-role-t4 c5=atftp-role-t5
-    local before after rules extra setting value
+    local before after rules extra setting value listed commit advice
     require 'docker is available' command -v docker
     require 'ansible-playbook is available' command -v ansible-playbook
     WORKSPACE=$(mktemp -d "$TEST_ROOT/work/tmp/atftp-role.XXXXXX")
@@ -124,7 +145,8 @@ function main {
         run docker exec "$c1" firewall-cmd --permanent --zone=public --add-rich-rule="$value"
     done
     run docker exec "$c1" firewall-cmd --reload
-    play "$c1" '{"TFTPD_CLIENT_NETWORKS":["192.0.2.0/24","198.51.100.7"],"TFTPD_FIREWALL_ZONE":"public"}'
+    listed='{"TFTPD_CLIENT_NETWORKS":["192.0.2.0/24","198.51.100.7"],"TFTPD_CLIENT_NETWORKS_REMOVED":["198.51.100.0/24"],"TFTPD_FIREWALL_ZONE":"public"}'
+    play "$c1" "$listed"
     require 'T6 run with other rules in the zone exits zero' test "$PLAY_STATUS" -eq 0
     rules=$(inside "$c1" firewall-cmd --permanent --zone=public --list-rich-rules)
     require 'T6 rule of another service stays' grep -qxF "$RULE_OTHER_SERVICE" <<< "$rules"
@@ -134,13 +156,53 @@ function main {
         grep -qxF 'rule family="ipv4" source address="198.51.100.7" service name="tftp" accept' <<< "$rules"
     require 'T6 four rules in the zone' test "$(wc -l <<< "$rules")" -eq 4
     require 'T6 removed rules are named in the output' grep -qF '198.51.100.7/32' <<< "$PLAY_OUTPUT"
-    play "$c1" '{"TFTPD_CLIENT_NETWORKS":["192.0.2.0/24","198.51.100.7"],"TFTPD_FIREWALL_ZONE":"public"}'
+    play "$c1" "$listed"
     require 'T6 second run with the same list exits zero' test "$PLAY_STATUS" -eq 0
     require 'T6 second run changes no firewall rule' test "$(changed_rule_tasks)" -eq 0
     require 'T6 permanent rules are equal after the second run' \
         test "$(inside "$c1" firewall-cmd --permanent --zone=public --list-rich-rules)" = "$rules"
     require 'T6 running rules equal the permanent ones' \
         test "$(inside "$c1" firewall-cmd --zone=public --list-rich-rules | sort)" = "$(sort <<< "$rules")"
+
+    # T8: a dry run on the installed host names the rules to add and to remove and changes nothing.
+    before=$(snapshot "$c1")
+    dry_run "$c1" '{"TFTPD_CLIENT_NETWORKS":["192.0.2.0/24","203.0.113.9"],"TFTPD_CLIENT_NETWORKS_REMOVED":["198.51.100.7"],"TFTPD_MAXTHREAD":150,"TFTPD_FIREWALL_ZONE":"public"}'
+    require 'T8 dry run on the installed host exits zero' test "$PLAY_STATUS" -eq 0
+    require 'T8 dry run names the source to add' \
+        grep -qF '203.0.113.9' <<< "$(task_output 'Name the sources whose rules a run would add')"
+    require 'T8 dry run names the rule to remove' \
+        grep -qF '198.51.100.7' <<< "$(task_output 'Name the rules that a run would remove')"
+    require 'T8 dry run shows the changed setting' grep -qx '+MAXTHREAD=150' <<< "$PLAY_OUTPUT"
+    require 'T8 dry run changes nothing on the installed host' test "$(snapshot "$c1")" = "$before"
+    dry_run "$c1" '{"TFTPD_CLIENT_NETWORKS":["192.0.2.0/24"],"TFTPD_FIREWALL_ZONE":"public"}'
+    require 'T8 dry run with an unnamed removal fails' test "$PLAY_STATUS" -ne 0
+    require 'T8 dry run message names the unnamed source' \
+        grep -qF 'sources that are not in TFTPD_CLIENT_NETWORKS: 198.51.100.7. Add each' <<< "$PLAY_OUTPUT"
+
+    # T9: a checkout at another commit than the requested version stops the role. The full and the short
+    # form of the commit of the checkout are accepted, an unknown version is named as such, and the
+    # commands of the message bring the checkout to the requested commit.
+    commit=$(inside "$c1" git -C /opt/src/atftp-env rev-parse HEAD)
+    run docker exec "$c1" git -C /opt/src/atftp-env checkout --quiet "$OTHER_COMMIT"
+    play "$c1" "$listed"
+    require 'T9 run with a checkout at another commit fails' test "$PLAY_STATUS" -ne 0
+    require 'T9 message names the commit of the checkout and the requested one' \
+        grep -qF "is at commit $OTHER_COMMIT, and atftp_repo_version master is $commit." <<< "$PLAY_OUTPUT"
+    advice=$(sed -n 's/.*Run on the target as root: \(.*\)\. Or set atftp_repo_version.*/\1/p' <<< "$PLAY_OUTPUT" | head -n 1)
+    require 'T9 message gives commands for the target' test -n "$advice"
+    dry_run "$c1" "${listed%\}}"',"atftp_repo_version":"'"${OTHER_COMMIT:0:10}"'"}'
+    require 'T9 dry run with the short commit of the checkout exits zero' test "$PLAY_STATUS" -eq 0
+    dry_run "$c1" "${listed%\}}"',"atftp_repo_version":"'"$OTHER_COMMIT"'"}'
+    require 'T9 dry run with the full commit of the checkout exits zero' test "$PLAY_STATUS" -eq 0
+    dry_run "$c1" "${listed%\}}"',"atftp_repo_version":"no-such-version"}'
+    require 'T9 unknown version fails' test "$PLAY_STATUS" -ne 0
+    require 'T9 message says that the repository does not have the version' \
+        grep -qF 'atftp_repo_version no-such-version names no branch or tag' <<< "$PLAY_OUTPUT"
+    run docker exec "$c1" bash -c "$advice"
+    require 'T9 commands of the message bring the checkout to the requested commit' \
+        test "$(inside "$c1" git -C /opt/src/atftp-env rev-parse HEAD)" = "$commit"
+    dry_run "$c1" "$listed"
+    require 'T9 dry run after the commands of the message exits zero' test "$PLAY_STATUS" -eq 0
 
     # T4, non-default port: the service and the rules follow TFTPD_PORT.
     start_container "$c2"
@@ -204,6 +266,18 @@ function main {
     done
     require 'T3 no checkout after the invalid runs' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c4"
     require 'T3 no firewalld rule after the invalid runs' test -z "$(inside "$c4" firewall-cmd --zone=public --list-rich-rules)"
+
+    # T8: a dry run on a host without the service names the packages and the installation and changes
+    # nothing. An address in both lists stops it.
+    before=$(snapshot "$c4")
+    dry_run "$c4" "$extra"
+    require 'T8 dry run on a new host exits zero' test "$PLAY_STATUS" -eq 0
+    require 'T8 dry run lists the packages to install' grep -qE '^ +".* autoconf ' <<< "$PLAY_OUTPUT"
+    require 'T8 dry run names the steps that it leaves out' grep -qF 'then build and install the programs' <<< "$PLAY_OUTPUT"
+    require 'T8 dry run changes nothing on a new host' test "$(snapshot "$c4")" = "$before"
+    play "$c4" "${extra%\}}"',"TFTPD_CLIENT_NETWORKS_REMOVED":["192.0.2.0/24"]}'
+    require 'T8 network in both lists fails' test "$PLAY_STATUS" -ne 0
+    require 'T8 message names TFTPD_CLIENT_NETWORKS_REMOVED' grep -q 'TFTPD_CLIENT_NETWORKS_REMOVED must be a list' <<< "$PLAY_OUTPUT"
 
     # T7: a zone that opens the service in another way stops the role before any change.
     for value in "${OTHER_OPENINGS[@]}"; do

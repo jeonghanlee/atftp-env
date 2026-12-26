@@ -2,4 +2,12 @@
 # The firewalld service of the configured port, and the exact form of the rich rule that
 # the role writes for one source of that service.
 atftp_firewall_service: "{{ 'tftp' if TFTPD_PORT | int == 69 else 'atftpd' }}"
+# The suffix of a single-host network, so that 192.0.2.7 and 192.0.2.7/32 count as one source.
+atftp_host_suffix: '(?<=[.][0-9])/32$|(?<=[.][0-9]{2})/32$|(?<=[.][0-9]{3})/32$|/128$'
 atftp_role_rule: '^rule family="ipv[46]" source address="[^"]+" service name="{{ atftp_firewall_service }}" accept$'
+# The rules of the role whose source is not listed, from the read in tasks/firewall.yml.
+atftp_unlisted_rules: >-
+  {{ atftp_zone_rules.stdout_lines
+  | select('match', atftp_role_rule)
+  | reject('search', ' source address="(' ~ (TFTPD_CLIENT_NETWORKS | map('string') | map('regex_escape') | join('|')) ~ ')" ')
+  | list }}

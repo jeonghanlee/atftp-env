@@ -16,6 +16,8 @@
 
 - name: Report the SELinux state
   ansible.builtin.import_tasks: selinux.yml
+  when: not ansible_check_mode
 
 - name: Check the installed service
   ansible.builtin.import_tasks: check.yml
+  when: not ansible_check_mode

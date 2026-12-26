@@ -9,6 +9,16 @@
     quiet: true
     fail_msg: "TFTPD_CLIENT_NETWORKS must be a nonempty list of addresses or networks such as 192.0.2.0/24."
 
+- name: Require a list of removed client networks that shares no entry with the client networks
+  ansible.builtin.assert:
+    that:
+      - TFTPD_CLIENT_NETWORKS_REMOVED is sequence
+      - TFTPD_CLIENT_NETWORKS_REMOVED is not string
+      - TFTPD_CLIENT_NETWORKS_REMOVED | map('string') | select('match', '^[0-9A-Fa-f:.]+(/[0-9]+)?$') | list | length == TFTPD_CLIENT_NETWORKS_REMOVED | length
+      - TFTPD_CLIENT_NETWORKS_REMOVED | map('string') | select('in', TFTPD_CLIENT_NETWORKS | map('string') | list) | list | length == 0
+    quiet: true
+    fail_msg: "TFTPD_CLIENT_NETWORKS_REMOVED must be a list of addresses or networks, none of which is in TFTPD_CLIENT_NETWORKS."
+
 - name: Require a firewall zone
   ansible.builtin.assert:
     that:

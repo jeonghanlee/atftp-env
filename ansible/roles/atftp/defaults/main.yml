@@ -1,10 +1,13 @@
 ---
 # Required. The role stops before any change while either is empty or invalid.
-# TFTPD_CLIENT_NETWORKS is the whole list of admitted sources: a run removes the rule of
-# the service for every source that is not in it, and stops when the zone opens the
-# service in another way.
+# TFTPD_CLIENT_NETWORKS is the whole list of admitted sources. The role stops when the
+# zone opens the service in another way.
 TFTPD_CLIENT_NETWORKS: []
 TFTPD_FIREWALL_ZONE: ""
+
+# Sources taken off the list on purpose. The role removes the rule of a source that is not
+# in TFTPD_CLIENT_NETWORKS only when it is named here, and otherwise stops before any change.
+TFTPD_CLIENT_NETWORKS_REMOVED: []
 
 # Optional site settings. TFTPD_DEVICE_DIRS belongs to the role alone and has no Make
 # setting. Every other setting is written to configure/CONFIG_SITE.local under the name

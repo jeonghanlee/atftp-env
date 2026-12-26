@@ -80,12 +80,13 @@ function play {
     printf '%s\n' "$PLAY_OUTPUT" >> "$WORKSPACE/play.log"
 }
 
-# Applies the role with another list to an installed server. The service is stopped first, because the
-# check at the end of the role refuses a server from before the run.
+# Applies the role with another list, and with the networks named as removed, to an installed server.
+# The service is stopped first, because the check at the end of the role refuses a server from before
+# the run.
 function apply_list {
-    local name=$1 networks=$2
+    local name=$1 networks=$2 removed=${3:-[]}
     run docker exec "$name" systemctl stop atftpd.socket atftpd.service
-    play "$name" '{"TFTPD_CLIENT_NETWORKS":'"$networks"',"TFTPD_FIREWALL_ZONE":"public"}'
+    play "$name" '{"TFTPD_CLIENT_NETWORKS":'"$networks"',"TFTPD_CLIENT_NETWORKS_REMOVED":'"$removed"',"TFTPD_FIREWALL_ZONE":"public"}'
     run docker exec "$name" systemctl start atftpd.socket
 }
 
@@ -201,7 +202,15 @@ function main {
     require 'T4 first client downloads while both networks are listed' test "$RUN_STATUS" -eq 0
     download "$cb" "$b1" 69
     require 'T4 second client downloads while both networks are listed' test "$RUN_STATUS" -eq 0
+    # T5: a network that is missing from the list and not named as removed stops the role, and its
+    # client keeps its access.
     apply_list "$s1" '["'"$SUBNET_LISTED"'"]'
+    require 'T5 role run that would remove an unnamed network fails' test "$PLAY_STATUS" -ne 0
+    require 'T5 message names the network' \
+        grep -qF "sources that are not in TFTPD_CLIENT_NETWORKS: $SUBNET_UNLISTED. Add each" <<< "$PLAY_OUTPUT"
+    download "$cb" "$b1" 69
+    require 'T5 client of the unnamed network still downloads' test "$RUN_STATUS" -eq 0
+    apply_list "$s1" '["'"$SUBNET_LISTED"'"]' '["'"$SUBNET_UNLISTED"'"]'
     require 'T4 role run with the shorter list exits zero' test "$PLAY_STATUS" -eq 0
     download "$ca" "$a1" 69
     require 'T4 client of the remaining network still downloads' test "$RUN_STATUS" -eq 0
