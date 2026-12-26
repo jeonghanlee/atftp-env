@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. M20, the role change that removes stale firewall rules, is In progress: it is implemented and T1 to T4 passed (2026-12-25); its landing is open. It is needed before the client list of the production host first loses an address. In the Backlog, M19, the monitoring IOC, follows the design of `docs/IOC_MONITORING.md`; its repository and its plan are not decided. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. M21, the stop before removals, the dry run, and the version check of the role, is In progress: it is implemented and T1 to T4 passed; its landing is open. In the Backlog, M19, the monitoring IOC, is Ready. It follows the design of `docs/IOC_MONITORING.md`; its repository and its plan are not decided. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M20 (role removal of firewall rules for sources not in the list) is Complete; the production host gets it at the next role run, which has to use a role checkout at c0e0562 or later. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits bb2111a, d91195c, and b582cc5. Container results do not establish production-host acceptance or concurrent-device capacity. The commit numbers in this document name commits of the history as rewritten on 2026-12-16. The number dae25fe in the file name and in the Origin lines is a name only; the commit it named now has the number 8a9fbc2.
 
@@ -37,7 +37,8 @@ This document separates implemented behavior, observed verification, and propose
 | M15 | Multicast boot evaluation | Milestone | Conditional | No | none | Evaluated when support in the devices and the network is established. [Detail](#m15---multicast-boot-evaluation). |
 | G3 | Device addresses for the allowed sources | External gate | Complete | No | none | The controls network owner names the record that gives the addresses of the PSC and BLM boot clients. [Detail](#g3---device-addresses-for-the-allowed-sources). |
 | M16 | Allowed sources for the production devices | Milestone | Complete | No | G3, D27, D28, D29, D30, D31, D32, D33, D34, D35, D36, D37, D38, D39, D40, D41, D42, D43, D44, D45 | The allowed-source setting holds the addresses of the PSC and BLM boot clients, a listed device downloads a published file, and an unlisted source is refused. [Detail](#m16---allowed-sources-for-the-production-devices). |
-| M20 | Role removal of firewall rules for sources not in the list | Milestone | In progress | No | D29, D46, D47 | After a run of the role with a shorter list, the zone holds no rule of the service for the removed address, and a request from it is refused. [Detail](#m20---role-removal-of-firewall-rules-for-sources-not-in-the-list). |
+| M20 | Role removal of firewall rules for sources not in the list | Milestone | Complete | No | D29, D46, D47 | After a run of the role with a shorter list, the zone holds no rule of the service for the removed address, and a request from it is refused. [Detail](#m20---role-removal-of-firewall-rules-for-sources-not-in-the-list). |
+| M21 | Role stop before removals, dry run, and version check | Milestone | In progress | No | M20, D48, D49, D50 | A run that would remove an unnamed source stops before any change, a dry run reports the changes and makes none, and a checkout at another commit stops the role. [Detail](#m21---role-stop-before-removals-dry-run-and-version-check). |
 
 ### Decisions
 
@@ -90,6 +91,9 @@ This document separates implemented behavior, observed verification, and propose
 | D45 | A private repository holds the site configuration of M16 (D31), and the session that owns that repository applies the role from there. The untracked note `work/site-configuration.md` on the operator host names the repository, its files, and that session. This ends D41; `work/site-config/` is no longer the site configuration and may be removed. | 2026-12-22 |
 | D46 | A run of the role removes every rule of its own form for the service whose source is not in `TFTPD_CLIENT_NETWORKS`. It stops before any change when the zone opens the service in another way: the service or its port in the zone, or a rich rule of another form that accepts it. This replaces the part of D29 that the role never removes a rule. | 2026-12-25 |
 | D47 | M20 is also verified on Rocky Linux 8.10 virtual machines, because the changed assertion of `tests/host.bash` runs only there. | 2026-12-25 |
+| D48 | The role removes the rule of an unlisted source only when the source is named in `TFTPD_CLIENT_NETWORKS_REMOVED`; otherwise it stops before any change and names the source. A source in both lists stops it too. This narrows D46, so that a source left out of the list by mistake keeps its access. | 2026-12-25 |
+| D49 | The role supports `ansible-playbook --check`: it runs every validation and read, reports what a run would change, and changes nothing. | 2026-12-25 |
+| D50 | The role is kept only in this repository and stays runnable alone. The repository `ansible-provision` uses the same role together with its own roles and pins its commit; the session of that repository owns that part. The role stops when the checkout on the target is at another commit than `atftp_repo_version`. | 2026-12-25 |
 
 ### Assignment History
 
@@ -1372,7 +1376,7 @@ Limits of T7. The limits of T6 about the network, SELinux, the board steps, and 
 Origin: dae25fe / M20
 Identity History: none
 GitHub Issue: none
-Status: In progress
+Status: Complete
 
 ##### Summary
 
@@ -1438,7 +1442,7 @@ Size of the test: 4 checks, 2 mutations, and 1 run of each of the three scripts 
 
 ##### Closure Evidence
 
-This work is not closed: the landing of the change is open.
+Completed 2026-12-25. The role and its tests landed in commit c0e0562. Observed 2026-12-25T20:22:03Z (2026-12-25 12:22 PST) after `git fetch`: `origin/master` is dfee14f, `ansible/` and `tests/` show no difference from c0e0562, and the Rocky 8.10, Rocky 10.2, and Operator manual workflows of dfee14f succeeded. The session that owns the site configuration was told on the same day that its manual removal of rules is no longer needed. The role has not run on the production host since this change; its zone equals the client list (T1 of M16).
 
 | Mutation | Observed At | Result |
 | --- | --- | --- |
@@ -1448,6 +1452,81 @@ This work is not closed: the landing of the change is open.
 The role was not changed between these runs and those of T1 to T4. After M-1, M-2, and T1, only the check of T3 in `tests/role.bash` and comments of the other two scripts changed. The logs and the SHA-256 values of the tested files are kept under `work/m20-evidence/`.
 
 Limits. Of the checks of T3, only the one that the message names the entry was seen failing, on a role whose message left the entry out. The role does not detect three other ways to open the service: a range of ports that includes the port, another service definition that includes the port, and a zone whose default target accepts everything.
+
+#### M21 - Role stop before removals, dry run, and version check
+
+Origin: dae25fe / M21
+Identity History: none
+GitHub Issue: none
+Status: In progress
+
+##### Summary
+
+Make a mistake in the client list stop the role instead of cutting a device off, let the operator see the changes before a run, and keep the role and the Make rules on the target at one version, so that the role can also run beside the roles of another repository.
+
+##### Scope
+
+The role `ansible/roles/atftp`: the setting `TFTPD_CLIENT_NETWORKS_REMOVED`, the stop before an unnamed removal, check mode, and the comparison of the checkout on the target with `atftp_repo_version`. The three test scripts of the role.
+
+Out of scope: the operator playbook, the pin, and the inventory of `ansible-provision` (D50); a comparison of the list with a site registry, which belongs to the site configuration (D45); a report of build and install steps that change nothing.
+
+##### Completion Criteria
+
+- A run whose list lacks a source with a rule stops before any change and names the source, and the client keeps its access. With the source named as removed, the run removes the rule.
+- A dry run on a host without the service and on an installed host exits zero, reports packages, settings, and rules, and changes nothing. A dry run stops where a run would stop.
+- A checkout at another commit than the requested version stops the role before any change, and the message names both commits.
+
+##### Dependencies And Decisions
+
+Depends on M20, which is Complete, and on D48, D49, and D50. The setting name and the version check were worked out with the session of `ansible-provision` on 2026-12-25.
+
+##### Implementation Plan
+
+Plan Status: accepted
+Plan Acceptance: 2026-12-25, owner direction in session for the stop, the dry run, and the use in both repositories
+Implementation Authorization: 2026-12-25, owner direction in session
+Superseded Plan Artifacts: none
+
+1. In `defaults/main.yml` and `tasks/validate.yml`, add `TFTPD_CLIENT_NETWORKS_REMOVED` and refuse a source in both lists. Closes with T2.
+2. In `tasks/preflight.yml`, compare the permanent rules of the role with both lists and stop at an unnamed source. `192.0.2.7` and `192.0.2.7/32` count as one source. Closes with T1.
+3. In `tasks/preflight.yml`, compare the commit of an existing checkout with the requested version. Closes with T3.
+4. Let every read run in check mode, and report packages, settings, directories, rules, and the steps that a dry run leaves out. Closes with T2.
+5. Extend the three test scripts. `tests/host.bash` names the sources of the baseline as removed. Closes with T1 to T4 and the mutations.
+6. After the push, send the commit to the sessions of `ansible-provision` and of the site configuration.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Network integration | In `tests/role-network.bash`, apply the role with a list that lacks a network with a rule, then with that network named as removed. Download from its client after each run. | Rocky 8.10 server container and client containers | The first run fails, names the network, and the client still downloads. After the second run the client receives nothing. |
+| T2 | Integration | In `tests/role.bash`, run the role in check mode on a host without the service and on an installed host, with a source to add, one to remove, and a changed setting. Compare packages, accounts, files, units, and the zone before and after. | Rocky 8.10 containers with systemd and firewalld | The dry runs exit zero, name the changes, and change nothing. An unnamed removal fails the dry run, and a source in both lists fails the run. |
+| T3 | Integration | In `tests/role.bash`, put the checkout at another published commit and apply the role. | Same | The run fails and names both commits; the commit of the checkout as the requested version is accepted. |
+| T4 | Host acceptance | Run `tests/host.bash` on a server whose zone holds a rule for an address outside the list. | Rocky 8.10 virtual machines with firewalld and SELinux active | The script passes, and the rule of the other address is gone. |
+
+Size of the test: 4 checks, 3 mutations on scratch copies of the role, and 1 run of each script on the final code. Without the stop, T1 must fail at the run that would remove an unnamed network. With the task that adds rules running in check mode, T2 must fail at the comparison of the zone. Without the comparison of commits, T3 must fail at the run with the other commit.
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-25T21:31:54Z (2026-12-25 13:31 PST) to 21:35:34Z | Rocky 8.10 server containers and client containers | Pass | `tests/role-network.bash`: 29 of 29 checks. The run that would remove an unnamed network failed and named it, and its client still downloaded. With the network named as removed, its client received nothing and the other client still downloaded. The log SHA-256 begins `4652e201`. |
+| T2 | 2026-12-25T21:31:54Z (2026-12-25 13:31 PST) to 21:42:57Z | Rocky 8.10 containers with systemd and firewalld | Pass | `tests/role.bash`: 124 of 124 checks, T3 included. The dry runs on a new and on an installed host exited zero, named the changes, and left packages, accounts, files, units, and the zone equal. The log SHA-256 begins `e6b62ef4`. An earlier run failed at the dry run on a new host, because a build step changed into a checkout that did not exist; the role was corrected before this run. The three scripts also passed before the messages of the version check were corrected in review; the results here are those of the final code. |
+| T3 | Same run as T2 | Same | Pass | The run with the checkout at another published commit failed and named both commits. The short and the full form of the commit of the checkout were accepted in dry runs, an unknown version was named as such, and the commands of the message, run as printed, brought the checkout to the requested commit. |
+| T4 | 2026-12-25T21:31:54Z (2026-12-25 13:31 PST) to 21:33:38Z | Two Rocky 8.10 virtual machines with firewalld and SELinux active | Pass | `tests/host.bash`: 50 of 50 checks, the reboot included, and the rule of the address outside the list was gone. The service was already installed there by the earlier run. Before that earlier run, on the new host over SSH and sudo, a run without the source named as removed failed, a dry run with it named exited zero, and neither changed the host. The script SHA-256 begins `bd8ada63` and the log `bde3abc6`. |
+
+##### Closure Evidence
+
+This work is not closed: the landing of the change is open.
+
+| Mutation | Observed At | Result |
+| --- | --- | --- |
+| M-1, the stop accepts an unnamed source | 2026-12-25T21:13:14Z (2026-12-25 13:13 PST) | As expected: `tests/role-network.bash` failed at the run that would remove an unnamed network; exit status 1. |
+| M-2, the task that adds rules runs in check mode | 2026-12-25T21:17:54Z (2026-12-25 13:17 PST) | As expected: `tests/role.bash` failed at the check that the dry run changes nothing on the installed host; exit status 1. |
+| M-3, the comparison of commits accepts any commit | 2026-12-25T21:20:41Z (2026-12-25 13:20 PST) | As expected: `tests/role.bash` failed at the run with the checkout at another commit; exit status 1. |
+
+The role and the tests were the same in T1 to T4. The mutations ran before the messages of the version check and its checks were changed; the stop, the dry run, and the comparison of commits that they change are the same in the final role. The logs and the SHA-256 values of the tested files are kept under `work/m21-evidence/`.
+
+Limits. A dry run needs firewalld, Python 3.8 or later, and access to the package repositories and to GitHub on the target. It does not show the output of the build. The use of the role together with roles of `ansible-provision` was only loaded with `--list-tasks`, not run. `192.0.2.7` and `192.0.2.7/32` count as one source; other spellings of one network do not.
 
 ## Backlog
 
