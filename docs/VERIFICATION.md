@@ -12,10 +12,41 @@ Select checks for installed configuration, real service behavior, and client-net
 | `tests/client.bash` | Exact bytes from a published file through the installed client | Server or actual network client, ordinary user | Temporary client download; the request can activate an idle server |
 | `bash tests/network.bash` | Peer downloads, PUT rejection, idle activation, stop/start/restart, and container restart | Docker host with privileged-container support | Builds two images; creates and removes two containers and one network; retains images and logs |
 | `bash tests/ioc.bash` | The monitoring IOC against the service: every result, the alarms, the stale state, stop, kill, and restart of the IOC, refused writes, and refused settings | Docker host with privileged-container support and Ansible | Builds one image and downloads one; creates and removes two containers and one network; retains images |
+| `bash tests/role.bash` | The Ansible role: installation, settings and refused settings, the firewall rules, the second run, the dry run, the version check, and the upload directory | Docker host with privileged-container support and Ansible | Builds one image; creates and removes five containers; retains the image |
+| `bash tests/role-network.bash` | The firewall rules of the role with real clients: downloads from a listed network, refusal of an unlisted and of a removed network, and the stop before an unnamed removal | Docker host with privileged-container support and Ansible | Builds one image; creates and removes four containers and two networks; retains the image |
+| `tests/mutations.bash` | That `role.bash`, `role-network.bash`, and `ioc.bash` can fail: each of 8 changes to a copy of the code fails at its expected check | The same host as those three scripts, with Perl | Runs the three scripts and then each change; keeps the copies and logs in `work/tmp/atftp-mutations.<series_id>` |
+| `tests/host.bash` | The Ansible role under SELinux and firewalld with real clients, across a reboot | Two or three dedicated Rocky Linux 8.10 virtual machines, over SSH | Installs the service, replaces the firewall rules of the service in the zone, and reboots the server |
+| `tests/uboot-build.bash` | Build of the U-Boot image that `uboot.bash` starts | Docker host | Downloads the U-Boot source and writes the image to the given directory |
+| `tests/uboot.bash` | Download by U-Boot, and its refusal when unlisted | Host with QEMU, and a dedicated Rocky Linux 8.10 virtual machine, over SSH | Installs the service and changes the firewall rules on the virtual machine |
+| `tests/loadgen.bash` | Time and content of many concurrent boot downloads, by the [capacity plan](CAPACITY_PLAN.md) | Dedicated server and client hosts | Loads the network and the server; writes one record per client; with uploads, writes files on the server |
 
 The lifecycle suite executes the installed programs and real systemd units. It uses the shipped fixture in `tests/fixtures/download.txt`. It must not run against an operational service: it interrupts transfers and publishes a world-writable overwrite probe.
 
 The client check sends only a download request and does not change server files. With an active systemd socket, the request can activate an idle server. Checks and tests use Bash 4.4 or later, coreutils, gawk, and diffutils. Client download checks also require an installed atftp client. The isolated suites use `lib.bash` for assertions and bounded execution; they run the installed Make targets, systemd units, and TFTP programs directly.
+
+## When to run each check
+
+Continuous integration (CI) runs `tests/service.bash` and `tests/installation.bash` on both Rocky Linux releases for each pull request and for each push to `master`, except a push that changes only Markdown files in the repository root. The table names the changes that call for each check. Run by hand every check that CI does not run:
+
+| Check | Run after |
+| --- | --- |
+| `make service.check` | Every installation, update, or change of a setting on a server |
+| `tests/service.bash` | A change of the units, the options, the upload setting, or the pinned atftp version |
+| `tests/installation.bash` | A change in `configure/` or `site-template/` |
+| `tests/client.bash` | Every publication of a file and every change of the client network or the firewall |
+| `tests/network.bash` | A change of the units, the options, or the pinned atftp version |
+| `tests/ioc.bash` | A change in `ioc/`, or of the pinned atftp version |
+| `tests/role.bash` | A change in `ansible/`, or of a Make rule or setting that the role uses |
+| `tests/role-network.bash` | A change of the firewall tasks, the preflight tasks, or the variables of the role |
+| `tests/mutations.bash` | A change of `role.bash`, `role-network.bash`, `ioc.bash`, or `lib.bash` in `tests/`, not a change of the code under test |
+| `tests/host.bash` | A change of the role or the units, before it reaches a production host |
+| `tests/uboot-build.bash` | A change of the U-Boot release or its configuration in `tests/uboot-build/` |
+| `tests/uboot.bash` | A new U-Boot image, or a change of the pinned atftp version |
+| `tests/loadgen.bash` | A change of the thread limit, the timeouts, the server hardware, or the number of devices |
+
+The role installs the published repository and not the working tree, so `role.bash`, `role-network.bash`, and `ioc.bash` test a changed unit or Make rule only after it is pushed. Each of the three scripts uses fixed container and network names, so do not run a script twice at the same time or beside `mutations.bash`.
+
+A row of `tests/mutations.bash` replaces text of the code under test. When that text changes, the script stops and names the row; correct the row, and derive its expected check again.
 
 ## Run verification in order
 
@@ -83,4 +114,4 @@ Retain OS version, source tag, site settings, endpoint, client location, output,
 
 CI runs real systemd in disposable Rocky 8.10 and 10.2 containers. Those results cover installed state and local lifecycle behavior. They do not verify a deployment host's firewall, SELinux policy, OS reboot, external client network, or device firmware-loading behavior.
 
-The isolated suites print assertion totals and retain their temporary workspace on failure. Set `KEEP_WORKSPACE=1` to retain it after success. The client check removes its temporary download on exit.
+The isolated suites print assertion totals and retain their temporary workspace on failure. Set `KEEP_WORKSPACE=1` to retain it after success. `role.bash`, `role-network.bash`, and `ioc.bash` also print the planned checks: after an early stop, each `[NOT COMPLETED]` line names a check that the run interrupted or did not reach. The client check removes its temporary download on exit.

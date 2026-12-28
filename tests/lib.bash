@@ -11,6 +11,8 @@ readonly TEST_ROOT
 readonly FIXTURE="$TEST_ROOT/tests/fixtures/download.txt"
 readonly COMMAND_TIMEOUT=60
 declare TEST_TOTAL=0 TEST_PASSED=0 TEST_FAILED=0 RUN_STATUS=0 RUN_OUTPUT='' WORKSPACE=''
+declare -a PLANNED_CHECKS=()
+declare -A COMPLETED_CHECKS=()
 cd -- "$TEST_ROOT"
 
 function require {
@@ -25,6 +27,29 @@ function require {
         printf '[FAIL] %s\n' "$message" >&2
         exit 1
     fi
+}
+
+# Names the checks that a script plans, one per scenario, before the first one runs. A run that stops
+# early then names those that it did not complete.
+function plan_checks {
+    PLANNED_CHECKS=("$@")
+}
+
+# Marks a planned check as completed, after its last assertion.
+function complete_check {
+    local name
+    for name in "${PLANNED_CHECKS[@]}"; do
+        if [[ $name == "$1" ]]; then
+            COMPLETED_CHECKS[$name]=1
+            return 0
+        fi
+    done
+    printf '[ABORT] Check is not planned: %s\n' "$1" >&2
+    exit 1
+}
+
+function all_checks_completed {
+    (( ${#COMPLETED_CHECKS[@]} == ${#PLANNED_CHECKS[@]} ))
 }
 
 function capture {
@@ -66,8 +91,14 @@ function reset_units {
 }
 
 function finish {
-    local status=$1
+    local status=$1 name
     printf 'Tests: %s total, %s passed, %s failed\n' "$TEST_TOTAL" "$TEST_PASSED" "$TEST_FAILED"
+    if (( ${#PLANNED_CHECKS[@]} != 0 )); then
+        printf 'Planned checks: %s total, %s completed\n' "${#PLANNED_CHECKS[@]}" "${#COMPLETED_CHECKS[@]}"
+        for name in "${PLANNED_CHECKS[@]}"; do
+            if [[ -z ${COMPLETED_CHECKS[$name]:-} ]]; then printf '[NOT COMPLETED] %s\n' "$name"; fi
+        done
+    fi
     if (( status != 0 || TEST_FAILED != 0 )); then
         printf '[ABORT] Test execution is incomplete; workspace retained: %s\n' "$WORKSPACE" >&2
     elif [[ ${KEEP_WORKSPACE:-0} == 1 ]]; then

@@ -150,6 +150,7 @@ function test_success {
     # Through the network address of the IOC host, a client cannot write a result either.
     capture docker exec --env EPICS_CA_ADDR_LIST="$IOC_ADDRESS" --env EPICS_CA_AUTO_ADDR_LIST=NO "$SERVER" /probe-caput -w 2 MON:In:Result 4
     require 'T1 a client of another host cannot write a result' grep -q 'Write access denied' <<< "$RUN_OUTPUT"
+    complete_check 'successful probes and refused writes'
 }
 
 function test_failures {
@@ -165,6 +166,7 @@ function test_failures {
     require 'T2 Stale stays 0 while probes fail' pv_is Stale '0|0'
     admit_probe
     recovers 'the timeouts'
+    complete_check 'timeout'
 
     # T3: server error.
     run docker exec "$SERVER" mv "/srv/tftp/$PROBE_FILE" "/srv/tftp/$PROBE_FILE.away"
@@ -173,6 +175,7 @@ function test_failures {
     require 'T3 ProbeReason holds the text of the server' pv_is ProbeReason 'File not found|0'
     run docker exec "$SERVER" mv "/srv/tftp/$PROBE_FILE.away" "/srv/tftp/$PROBE_FILE"
     recovers 'the server errors'
+    complete_check 'server error'
 
     # T4: other bytes of the same size.
     run docker exec "$SERVER" bash -c 'cp -p "$1" "$1.approved"; tr a-z b-za < "$1.approved" > "$1"' _ "/srv/tftp/$PROBE_FILE"
@@ -180,6 +183,7 @@ function test_failures {
     require 'T4 ProbeResult is ContentMismatch' pv_is ProbeResult '1|0'
     run docker exec "$SERVER" mv "/srv/tftp/$PROBE_FILE.approved" "/srv/tftp/$PROBE_FILE"
     recovers 'the mismatches'
+    complete_check 'content mismatch'
 }
 
 function test_stale {
@@ -196,6 +200,7 @@ function test_stale {
     require 'T5 ResultAge has no alarm' test "$(in_ioc "$BASE/caget" -t -n MON:ResultAge.SEVR)" = 0
     run docker exec "$IOC" kill -CONT "$executor"
     recovers 'a stale state'
+    complete_check 'stale state'
 }
 
 function test_restart {
@@ -207,6 +212,7 @@ function test_restart {
     require 'T6 no process or work file remains after a stop between two probes' no_leftovers
     start_ioc
     require 'T6 first probe after that stop succeeds' wait_pv ProbeResult '0|0' 10
+    complete_check 'stop between two probes'
 
     # T6: orderly stop while a probe runs.
     drop_probe
@@ -223,6 +229,7 @@ function test_restart {
     require 'T6 first probe started at once' client_running
     require 'T6 count starts again after the first result' wait_pv Failures '1|1' $((BOUND + 2))
     require 'T6 LastSuccess stays INVALID without a Success' test "$(in_ioc "$BASE/caget" -t -n MON:LastSuccess.SEVR)" = 3
+    complete_check 'stop during a probe'
 
     # T7: the IOC is killed while a probe runs; an old file of an earlier probe lies in the directory.
     require 'T7 a client runs' wait_client
@@ -238,6 +245,7 @@ function test_restart {
     require 'T7 first probe after the restart succeeds' wait_pv ProbeResult '0|0' 10
     sleep $((INTERVAL + 1))
     require 'T7 work directory is empty after the second probe' test -z "$(in_ioc ls -A /ioc/work)"
+    complete_check 'kill during a probe'
 }
 
 function test_unclassified {
@@ -249,6 +257,7 @@ function test_unclassified {
     require 'T9 ended client counts as a failure' pv_is Failures '1|1'
     admit_probe
     recovers 'an unclassified failure'
+    complete_check 'ended client'
 }
 
 function test_settings {
@@ -267,6 +276,17 @@ function test_settings {
 }
 
 function main {
+    plan_checks \
+        'successful probes and refused writes' \
+        'timeout' \
+        'server error' \
+        'content mismatch' \
+        'stale state' \
+        'stop between two probes' \
+        'stop during a probe' \
+        'kill during a probe' \
+        'ended client' \
+        'refused settings'
     require 'docker is available' command -v docker
     require 'ansible-playbook is available' command -v ansible-playbook
     setup
@@ -279,6 +299,8 @@ function main {
     test_restart
     test_unclassified
     test_settings
+    complete_check 'refused settings'
+    require 'every planned check is completed' all_checks_completed
 }
 
 trap cleanup EXIT

@@ -126,6 +126,13 @@ function record_helper {
 function main {
     local s1=atftp-role-srv-default s2=atftp-role-srv-custom ca=atftp-role-cli-listed cb=atftp-role-cli-unlisted
     local extra a1 b1 a2 b2 rule
+    plan_checks \
+        'listed client downloads' \
+        'unlisted client is refused' \
+        'non-default port' \
+        'both networks listed' \
+        'unnamed removal' \
+        'removed network is refused'
     require 'docker is available' command -v docker
     require 'ansible-playbook is available' command -v ansible-playbook
     WORKSPACE=$(mktemp -d "$TEST_ROOT/work/tmp/atftp-role-net.XXXXXX")
@@ -168,6 +175,7 @@ function main {
     require 'T1 listed client downloads the file' test "$RUN_STATUS" -eq 0
     require 'T1 downloaded file is byte-identical' grep -q 'download content matches' <<< "$RUN_OUTPUT"
     printf '[INFO] %s\n' "$RUN_OUTPUT"
+    complete_check 'listed client downloads'
 
     # T2: a client in an unlisted network receives nothing, from the same server and file.
     download "$cb" "$b1" 69
@@ -184,6 +192,7 @@ function main {
         'docker exec "$1" firewall-cmd --zone=public --list-rich-rules | grep -q "source address=\"$2\""' _ "$s1" "$SUBNET_LISTED"
     download "$cb" "$b1" 69
     require 'T2 unlisted client is refused again after firewalld starts' test "$RUN_STATUS" -ne 0
+    complete_check 'unlisted client is refused'
 
     # T3: the same two results on a non-default port.
     record_helper "$s2"
@@ -193,6 +202,7 @@ function main {
     require 'T3 downloaded file is byte-identical' grep -q 'download content matches' <<< "$RUN_OUTPUT"
     download "$cb" "$b2" "$PORT_CUSTOM"
     require 'T3 unlisted client does not receive the file on the custom port' test "$RUN_STATUS" -ne 0
+    complete_check 'non-default port'
 
     # T4: a network that leaves the list loses its rule, and its client is refused. The downloads
     # with both networks listed show that the refusal comes from the shorter list.
@@ -202,6 +212,7 @@ function main {
     require 'T4 first client downloads while both networks are listed' test "$RUN_STATUS" -eq 0
     download "$cb" "$b1" 69
     require 'T4 second client downloads while both networks are listed' test "$RUN_STATUS" -eq 0
+    complete_check 'both networks listed'
     # T5: a network that is missing from the list and not named as removed stops the role, and its
     # client keeps its access.
     apply_list "$s1" '["'"$SUBNET_LISTED"'"]'
@@ -210,6 +221,7 @@ function main {
         grep -qF "sources that are not in TFTPD_CLIENT_NETWORKS: $SUBNET_UNLISTED. Add each" <<< "$PLAY_OUTPUT"
     download "$cb" "$b1" 69
     require 'T5 client of the unnamed network still downloads' test "$RUN_STATUS" -eq 0
+    complete_check 'unnamed removal'
     apply_list "$s1" '["'"$SUBNET_LISTED"'"]' '["'"$SUBNET_UNLISTED"'"]'
     require 'T4 role run with the shorter list exits zero' test "$PLAY_STATUS" -eq 0
     download "$ca" "$a1" 69
@@ -221,6 +233,8 @@ function main {
         test "$(docker exec "$s1" firewall-cmd --permanent --zone=public --list-rich-rules)" = "$rule"
     require 'T4 running rules hold only the remaining network' \
         test "$(docker exec "$s1" firewall-cmd --zone=public --list-rich-rules)" = "$rule"
+    complete_check 'removed network is refused'
+    require 'every planned check is completed' all_checks_completed
 }
 
 trap cleanup EXIT

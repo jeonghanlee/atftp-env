@@ -101,6 +101,20 @@ function changed_rule_tasks {
 function main {
     local c1=atftp-role-t1 c2=atftp-role-t2 c3=atftp-role-t3 c4=atftp-role-t4 c5=atftp-role-t5
     local before after rules extra setting value listed commit advice
+    plan_checks \
+        'installation with valid settings' \
+        'one rule for each client network' \
+        'second run changes nothing' \
+        'rules of other owners stay' \
+        'dry run on the installed host' \
+        'checkout at another commit' \
+        'non-default port and options' \
+        'distribution TFTP socket' \
+        'invalid settings' \
+        'dry run on a new host' \
+        'zone that opens the service in another way' \
+        'upload directory below the root' \
+        'upload directory inside a device directory'
     require 'docker is available' command -v docker
     require 'ansible-playbook is available' command -v ansible-playbook
     WORKSPACE=$(mktemp -d "$TEST_ROOT/work/tmp/atftp-role.XXXXXX")
@@ -123,6 +137,7 @@ function main {
     require 'T1 default options equal the line installed before the role took the limit and timeouts' \
         test "$(inside "$c1" grep '^OPTIONS=' /opt/atftp/atftpd.conf)" = \
         'OPTIONS="--tftpd-timeout 300 --retry-timeout 5 --no-multicast --maxthread 100 --verbose=100 /srv/tftp"'
+    complete_check 'installation with valid settings'
 
     # T4, default port: one tftp service rule per client network.
     rules=$(inside "$c1" firewall-cmd --zone=public --list-rich-rules)
@@ -131,6 +146,7 @@ function main {
     require 'T4 rule for the second client network' \
         grep -qx 'rule family="ipv4" source address="198.51.100.0/24" service name="tftp" accept' <<< "$rules"
     require 'T4 two rules in the zone' test "$(wc -l <<< "$rules")" -eq 2
+    complete_check 'one rule for each client network'
 
     # T5: a second run leaves the check passing and the state unchanged.
     before=$(inside "$c1" bash -c 'stat -c "%n %U:%G %a" /srv/tftp/* ; firewall-cmd --zone=public --list-rich-rules | sort')
@@ -138,6 +154,7 @@ function main {
     require 'T5 second run exits zero' test "$PLAY_STATUS" -eq 0
     after=$(inside "$c1" bash -c 'stat -c "%n %U:%G %a" /srv/tftp/* ; firewall-cmd --zone=public --list-rich-rules | sort')
     require 'T5 directories and rules are unchanged' test "$before" = "$after"
+    complete_check 'second run changes nothing'
 
     # T6: the role replaces another spelling of a listed address and leaves the rules that it does not
     # own: a rule of another service, and a rule that rejects the tftp service.
@@ -163,6 +180,7 @@ function main {
         test "$(inside "$c1" firewall-cmd --permanent --zone=public --list-rich-rules)" = "$rules"
     require 'T6 running rules equal the permanent ones' \
         test "$(inside "$c1" firewall-cmd --zone=public --list-rich-rules | sort)" = "$(sort <<< "$rules")"
+    complete_check 'rules of other owners stay'
 
     # T8: a dry run on the installed host names the rules to add and to remove and changes nothing.
     before=$(snapshot "$c1")
@@ -178,6 +196,7 @@ function main {
     require 'T8 dry run with an unnamed removal fails' test "$PLAY_STATUS" -ne 0
     require 'T8 dry run message names the unnamed source' \
         grep -qF 'sources that are not in TFTPD_CLIENT_NETWORKS: 198.51.100.7. Add each' <<< "$PLAY_OUTPUT"
+    complete_check 'dry run on the installed host'
 
     # T9: a checkout at another commit than the requested version stops the role. The full and the short
     # form of the commit of the checkout are accepted, an unknown version is named as such, and the
@@ -203,6 +222,7 @@ function main {
         test "$(inside "$c1" git -C /opt/src/atftp-env rev-parse HEAD)" = "$commit"
     dry_run "$c1" "$listed"
     require 'T9 dry run after the commands of the message exits zero' test "$PLAY_STATUS" -eq 0
+    complete_check 'checkout at another commit'
 
     # T4, non-default port: the service and the rules follow TFTPD_PORT.
     start_container "$c2"
@@ -221,6 +241,7 @@ function main {
     rules=$(inside "$c2" firewall-cmd --zone=public --list-rich-rules)
     require 'T4 rules name the atftpd service' test "$(grep -c 'service name="atftpd" accept' <<< "$rules")" -eq 2
     require 'T4 no rule uses the tftp service' test "$(grep -c 'service name="tftp"' <<< "$rules" || true)" -eq 0
+    complete_check 'non-default port and options'
 
     # T2: a distribution TFTP socket stops the role before any change.
     start_container "$c3"
@@ -232,6 +253,7 @@ function main {
     require 'T2 no atftpd socket unit' bash -c '! docker exec "$1" systemctl cat atftpd.socket >/dev/null 2>&1' _ "$c3"
     require 'T2 no checkout' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c3"
     require 'T2 no firewalld rule' test -z "$(inside "$c3" firewall-cmd --zone=public --list-rich-rules)"
+    complete_check 'distribution TFTP socket'
 
     # T3: invalid inputs stop the role before any change and name the setting.
     start_container "$c4"
@@ -266,6 +288,7 @@ function main {
     done
     require 'T3 no checkout after the invalid runs' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c4"
     require 'T3 no firewalld rule after the invalid runs' test -z "$(inside "$c4" firewall-cmd --zone=public --list-rich-rules)"
+    complete_check 'invalid settings'
 
     # T8: a dry run on a host without the service names the packages and the installation and changes
     # nothing. An address in both lists stops it.
@@ -278,6 +301,7 @@ function main {
     play "$c4" "${extra%\}}"',"TFTPD_CLIENT_NETWORKS_REMOVED":["192.0.2.0/24"]}'
     require 'T8 network in both lists fails' test "$PLAY_STATUS" -ne 0
     require 'T8 message names TFTPD_CLIENT_NETWORKS_REMOVED' grep -q 'TFTPD_CLIENT_NETWORKS_REMOVED must be a list' <<< "$PLAY_OUTPUT"
+    complete_check 'dry run on a new host'
 
     # T7: a zone that opens the service in another way stops the role before any change.
     for value in "${OTHER_OPENINGS[@]}"; do
@@ -292,6 +316,7 @@ function main {
     play "$c4" "$extra"
     require 'T7 run fails with the service in the permanent zone only' test "$PLAY_STATUS" -ne 0
     require 'T7 no checkout after the refused runs' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c4"
+    complete_check 'zone that opens the service in another way'
 
     # Uploads on with a non-default directory: the unit line, the directory, and a real upload.
     start_container "$c5"
@@ -306,6 +331,7 @@ function main {
         --local-file /opt/atftp/atftpd.conf 127.0.0.1 69
     require 'upload to the configured directory is stored whole' \
         inside "$c5" cmp -s /opt/atftp/atftpd.conf "/srv/tftp/$UPLOAD_NAME/probe"
+    complete_check 'upload directory below the root'
 
     # The upload directory moves into a device directory on the installed service.
     run docker exec "$c5" systemctl stop atftpd.socket atftpd.service
@@ -322,6 +348,8 @@ function main {
         --local-file /opt/atftp/atftpd.conf 127.0.0.1 69
     require 'upload to the directory inside device1 is stored whole' \
         inside "$c5" cmp -s /opt/atftp/atftpd.conf "/srv/tftp/device1/$UPLOAD_NAME/probe"
+    complete_check 'upload directory inside a device directory'
+    require 'every planned check is completed' all_checks_completed
 }
 
 trap cleanup EXIT
