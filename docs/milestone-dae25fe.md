@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. The next action is the choice of the owner in the Backlog: M19, the monitoring IOC, is Ready. It follows the design of `docs/IOC_MONITORING.md`; its repository and its plan are not decided. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M20 (role removal of firewall rules for sources not in the list) is Complete; M21 (role stop before removals, dry run, and version check) is Complete. The production host gets both at the next role run, which has to use a role checkout at 254a628 or later and first an update of the checkout on the host. The use of the role beside the roles of `ansible-provision` (D50) belongs to the session of that repository and is not started: it waits for decisions of the owner there, on how the role is fetched, on the use of modules, and on where it runs. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. M19, the monitoring IOC in `ioc/`, is In progress: it is implemented and T1 to T9 passed; its landing is open. After that, its start on a production IOC host needs the host, the PV prefix, and the order of the owner. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M20 (role removal of firewall rules for sources not in the list) is Complete; M21 (role stop before removals, dry run, and version check) is Complete. The production host gets both at the next role run, which has to use a role checkout at 254a628 or later and first an update of the checkout on the host. The use of the role beside the roles of `ansible-provision` (D50) belongs to the session of that repository and is not started: it waits for decisions of the owner there, on how the role is fetched, on the use of modules, and on where it runs. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits bb2111a, d91195c, and b582cc5. Container results do not establish production-host acceptance or concurrent-device capacity. The commit numbers in this document name commits of the history as rewritten on 2026-12-16. The number dae25fe in the file name and in the Origin lines is a name only; the commit it named now has the number 8a9fbc2.
 
@@ -39,6 +39,7 @@ This document separates implemented behavior, observed verification, and propose
 | M16 | Allowed sources for the production devices | Milestone | Complete | No | G3, D27, D28, D29, D30, D31, D32, D33, D34, D35, D36, D37, D38, D39, D40, D41, D42, D43, D44, D45 | The allowed-source setting holds the addresses of the PSC and BLM boot clients, a listed device downloads a published file, and an unlisted source is refused. [Detail](#m16---allowed-sources-for-the-production-devices). |
 | M20 | Role removal of firewall rules for sources not in the list | Milestone | Complete | No | D29, D46, D47 | After a run of the role with a shorter list, the zone holds no rule of the service for the removed address, and a request from it is refused. [Detail](#m20---role-removal-of-firewall-rules-for-sources-not-in-the-list). |
 | M21 | Role stop before removals, dry run, and version check | Milestone | Complete | No | M20, D48, D49, D50 | A run that would remove an unnamed source stops before any change, a dry run reports the changes and makes none, and a checkout at another commit stops the role. [Detail](#m21---role-stop-before-removals-dry-run-and-version-check). |
+| M19 | EPICS IOC monitoring implementation | Milestone | In progress | No | M4, D51, D52, D53 | A monitoring IOC runs the download probe of the design against the real service and passes the 8 acceptance tests of the design on a real IOC. [Detail](#m19---epics-ioc-monitoring-implementation). |
 
 ### Decisions
 
@@ -94,12 +95,16 @@ This document separates implemented behavior, observed verification, and propose
 | D48 | The role removes the rule of an unlisted source only when the source is named in `TFTPD_CLIENT_NETWORKS_REMOVED`; otherwise it stops before any change and names the source. A source in both lists stops it too. This narrows D46, so that a source left out of the list by mistake keeps its access. | 2026-12-25 |
 | D49 | The role supports `ansible-playbook --check`: it runs every validation and read, reports what a run would change, and changes nothing. | 2026-12-25 |
 | D50 | The role is kept only in this repository and stays runnable alone. The repository `ansible-provision` uses the same role together with its own roles and pins its commit; the session of that repository owns that part. The role stops when the checkout on the target is at another commit than `atftp_repo_version`. | 2026-12-25 |
+| D51 | The monitoring IOC of M19 is kept in this repository, in its own directory, and not in a repository of its own. | 2026-12-27 |
+| D52 | The monitoring IOC has no compiled program: a stock `softIoc` loads a database, and a Bash executor runs the probes and writes the results. | 2026-12-28 |
+| D53 | The monitoring IOC runs on a host other than the TFTP server, and the address of that host is in the client list. The host and the PV prefix are site values. | 2026-12-28 |
 
 ### Assignment History
 
 | Work Identity | From Canonical | To Canonical | Target Commit | Authority Moved At |
 | --- | --- | --- | --- | --- |
 | M20 (Origin dae25fe / M20) | `docs/milestone-dae25fe.md`, Backlog, `master` | `docs/milestone-dae25fe.md`, Milestone, `master` | this synchronization commit | this synchronization commit |
+| M19 (Origin dae25fe / M19) | `docs/milestone-dae25fe.md`, Backlog, `master` | `docs/milestone-dae25fe.md`, Milestone, `master` | this synchronization commit | this synchronization commit |
 
 ### Milestone Details
 
@@ -1158,7 +1163,6 @@ Size: one read of the server state; one change of `tests/loadgen.bash`; T1 with 
 | T2 | 2026-12-19T11:13:53Z to 11:14Z (2026-12-19 03:13 to 03:14 PST) | The server virtual machine of M13 (SELinux Enforcing, the process in the domain `unconfined_service_t`) with the setting turned on by the role run of step 3 at the pushed master 494d9c4, the two client hosts of M13, one namespace and address per client host, `tests/loadgen.bash` with blob hash d488706, run `upload-mixed-10-rehearsal` (mixed profile, 10 clients, `--upload yes --upload-dir upload`, capture and samples on) | Pass | `make service.check` on the server prints both PASS lines. The run has 58 rows (4 BLM rows and 54 PSC rows, each PSC with its upload row); all 49 download rows match the expected SHA-256 and all 9 upload rows say `accepted`; `upload-mixed-10-rehearsal.server.uploads.tsv` holds 9 lines, and the pair of name and SHA-256 equals the pair of the file sent for every one of the 9 PSC (0 differences from a comparison of the sorted lists). The longest download took 320 ms and the longest upload 3 ms. The capture of the server shows 132023 packets and 0 dropped by the kernel. The audit log of the server has no AVC record since 03:00 PST, so SELinux in enforcing mode permitted the write. The records stay local under `work/loadtest/runs/`. |
 | T3 | 2026-12-19T11:16:18Z to 11:21Z (2026-12-19 03:16 to 03:21 PST) | The server virtual machine of M13 (4 vCPU, 8 GiB, thread limit 600, log level 6, SELinux Enforcing, `TFTPD_UPLOAD` 1 through the role run of step 3 at the pushed master 494d9c4, tcpdump capture of the UDP traffic) and the two client virtual machines, one namespace and address per client host, `tests/loadgen.bash` with blob hash d488706 (the change of step 2, not yet committed; tree 494d9c4), mixed profile, `--upload yes --upload-dir upload` | Pass | 6 runs `upload-mixed-<clients>-uploadon-<repeat>`, 3 repeats at 80 and at 400 clients. A script apart from the load generator (Perl, kept local under `work/tmp/`; it stops on a changed server hash and on a missing server file when it runs on changed copies of the rehearsal records) read the client rows of both hosts and the files the server holds. In all 6 runs no client failed: every download equals its expected SHA-256, the rows equal the planned rows, every PSC upload row says `accepted`, and the server holds, for each of the 76 PSC (80 clients) and 380 PSC (400 clients), a file whose SHA-256 equals that of the file the PSC sent. The pass rule is met: the slowest client, a PSC measured to the end of its upload, took 2.26, 2.02, and 2.45 s at 80 clients and 10.62, 11.19, and 10.57 s at 400 clients, against the pass line of 60 s; the medians are 2.06, 1.86, 2.23 s and 9.65, 9.15, 9.32 s. With uploads off (the 6 `uploadoff` runs of M13, from their records by the same method, downloads only) the slowest client took 2.43, 2.05, and 2.15 s at 80 clients and 11.32, 10.42, and 10.70 s at 400 clients, with medians 2.27, 1.81, 1.94 s and 8.54, 7.07, 8.05 s. The longest upload took 17, 36, and 19 ms at 80 clients and 487, 271, and 5069 ms at 400 clients; the cause of the 5069 ms is not examined. The largest thread count of `atftpd` in the server samples is 81 at 80 clients and 374, 383, and 220 at 400 clients, below the limit of 600, and the log holds no message of the thread limit. The UDP receive buffer errors of the server rose by 0 in each run at 80 clients and by 38, 162, and 221 at 400 clients. The capture shows 0 packets dropped by the kernel in every run. The audit log of the server holds no AVC record since 03:00 PST, and after the runs the upload directory holds 380 files, owned by `atftp:atftp` with mode 0644. The second and third run at 80 clients found, besides their own 76 files, the 304 files of the preceding 400-client run with other run names in their first line; the script reads only the names of the indexes of the run it judges. No run misses the 60 s line, so no written analysis is due. The records stay local under `work/loadtest/runs/m18/`. |
 
-
 ##### Closure Evidence
 
 Completed 2026-12-19. Deliverables: the options `--upload-dir` and `--server-root` and the mode `uploads` of `tests/loadgen.bash`, the sentences of `docs/CAPACITY_PLAN.md` that name the upload setting and its write restriction, and the progress and the results of T1 to T3 in this record, all landed in commit 6020b7a. Observed 2026-12-19T20:10Z (2026-12-19 12:10 PST) after `git fetch`: `HEAD` and `origin/master` are both 6020b7a (`git rev-parse HEAD origin/master`), and the blob of `tests/loadgen.bash` at that commit is d488706, the blob that the runs of T1 to T3 used. T1 to T3 passed.
@@ -1528,6 +1532,107 @@ The role and the tests were the same in T1 to T4. The mutations ran before the m
 
 Limits. A dry run needs firewalld, Python 3.8 or later, and access to the package repositories and to GitHub on the target. It does not show the output of the build. The use of the role together with roles of `ansible-provision` was only loaded with `--list-tasks`, not run. `192.0.2.7` and `192.0.2.7/32` count as one source; other spellings of one network do not.
 
+#### M19 - EPICS IOC monitoring implementation
+
+Origin: dae25fe / M19
+Identity History: none
+GitHub Issue: none
+Status: In progress
+
+##### Summary
+
+Build the monitoring IOC and its probe executor as specified in `docs/IOC_MONITORING.md`, run it against the real TFTP service, and run the acceptance tests of the design on a real IOC.
+
+##### Scope
+
+The IOC database with the 8 status PVs of the design; the probe executor, which runs the shipped atftp client under an execution bound enforced by a separate process, classifies the result, and compares the SHA-256 of the received file; the age update of the design; and the start and stop of the IOC. The repository placement and the implementation approach are decided in the plan of this work.
+
+Out of scope: changes to the TFTP service; the capacity measurement (M5, M13); device acceptance (M6); changes to the design, which are made in `docs/IOC_MONITORING.md`.
+
+##### Completion Criteria
+
+- The IOC serves the status PVs with the record types, alarm fields, and default settings of the design.
+- The executor runs the probe, classifies success, content mismatch, server error, timeout, and unclassified failure as the design states, and writes the results to the PVs.
+- The 8 acceptance tests of the design (success, timeout, server error, content mismatch, stale, shutdown and restart, exit without the orderly stop, recovery) run against a real IOC and the real service, and each result is recorded.
+
+##### Dependencies And Decisions
+
+Depends on M4, which is Complete: the design is the specification of this work. Decision 2026-12-21 (2026-12-20 PST): the implementation is separate from M4 and was first recorded in the Backlog; it moved to the Milestone section on 2026-12-28, see Assignment History.
+
+The IOC is kept in a directory of this repository (D51). The implementation approach is D52 and D53.
+
+##### Implementation Plan
+
+Plan Status: accepted
+Plan Acceptance: 2026-12-28 (2026-12-27 PST), owner acceptance in session, with both proposed points (D52, D53)
+Implementation Authorization: 2026-12-28 (2026-12-27 PST), owner authorization in session
+Superseded Plan Artifacts: none
+
+What the program is: the IOC is a client of the TFTP service, like a device. It is not part of the TFTP server and is not installed with it.
+
+No compiled program (D52). A stock soft IOC of the EPICS environment loads a database, and a Bash executor runs the probes and writes the results with `caput`. A loopback IOC with the stock `softIoc` of EPICS base 7.0.10, run with `ioc-runner` in local mode, and results written with `caput`, showed on 2026-12-27 and 2026-12-28 (2026-12-27 PST):
+
+- Standard records hold the result, the reason, the failure count with MINOR at 1 and MAJOR at 3, and the ages, without a build step.
+- Access security refuses a client write to a status PV and accepts the writes of the executor, when the IOC checks the address of the client and not its name.
+- `Stale` turns 1 with MAJOR while no result arrives. The six PVs that the design names keep their values with the severity INVALID, and the next result clears all of it in the same step.
+- With a first result that is a failure, `LastSuccess` and `SuccessAge` stay INVALID while the other PVs are defined.
+- The executor, started by the IOC, ended itself and its client after the IOC was killed.
+- Not shown: a probe by a real executor in such an IOC; the results were written by hand.
+
+The IOC runs on a host other than the TFTP server, because a download on the server itself passes no network and no firewall rule. The address of that host has to be in `TFTPD_CLIENT_NETWORKS`. Which host and which PV prefix are site values and are not kept in this repository (D53).
+
+1. In `ioc/`, write the database with the 8 status PVs, the default settings, and the staging records that take one complete result; the access security file; and the startup file with the settings as macros, which `ioc-runner` can run. The draft of the trial is the base. Closes with T1 to T5 and T8.
+2. In `ioc/`, write the executor in Bash: it checks its settings, runs the shipped atftp client under `timeout`, classifies the result in the order of the design, compares the SHA-256, removes old work files, and ends with the IOC. Closes with T1 to T4, T6, T7, and T9.
+3. Write `tests/ioc.bash`, which starts the service in one container and the IOC in another, on a network with firewalld rules for the IOC address, and runs T1 to T9. Closes with the tests and the mutations.
+4. Write the operator page `docs/IOC_OPERATION.md`: the client program on the IOC host, the probe file and its approved digest, the settings, start and stop, and the meaning of each alarm. Add it to `docs/SUMMARY.md` and correct the pages that say that the repository supplies no such IOC. Closes with a second-person pass.
+5. The start on a production IOC host is separate and needs the site values and the order of the owner.
+
+Not part of the plan: a second probe target, an archiver or alarm server configuration, and a CI workflow that needs the EPICS image.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run the IOC for 2 intervals and read the PVs. | A real IOC and the real service | `ProbeResult` 0, `Failures` 0, `Stale` 0, every severity NO_ALARM. |
+| T2 | Integration | Add a firewall rule that drops UDP port 69 from the IOC host, read the PVs after 3 failed probes, then remove the rule. | Same | `ProbeResult` 3, `Failures` 3, MINOR at 1 and MAJOR at 3. |
+| T3 | Integration | Rename the probe file on the server and read the PVs after 3 probes. | Same | `ProbeResult` 2, `ProbeReason` holds the server text cut to 39 characters, alarms as in T2. |
+| T4 | Integration | Publish other bytes under the probe name and read the PVs after 3 probes. | Same | `ProbeResult` 1, alarms as in T2. |
+| T5 | Integration | Suspend the executor, wait until `ResultAge` reaches the stale limit plus 2 age update periods, read the PVs, then resume it. | Same | `Stale` 1 with MAJOR, and the six PVs of the stale section INVALID with their last values. |
+| T6 | Integration | Stop the IOC during a Timeout probe, check for leftovers, start it, and read the PVs at once. | Same | No client process and no work file remain after the stop; after the start the status PVs are undefined and INVALID until the first probe completes. |
+| T7 | Integration | Start a Timeout probe and check that the parent process of the client is the process that enforces the execution bound. Kill the IOC, check that no client remains after the execution bound, start the IOC, read the PVs at once, and check after the second probe that the work directory holds no file older than the execution bound. | Same | The parent of the client is not the IOC, no client remains, the first probe starts at once, and no old work file remains. |
+| T8 | Integration | Remove the fault of one of the scenarios above and read the PVs after one interval plus one probe duration. | Same | The first Success sets `Failures` to 0 and clears every severity, including after a stale state. |
+| T9 | Integration | End the client of a running probe with a signal, and start the executor with settings that break a rule of the design (a relative path with `..`, an interval not longer than the execution bound, a digest of the wrong length). | Same | The ended probe gives `ProbeResult` 4 and counts as a failure. Each broken setting stops the executor before the first probe, and the message names the setting. |
+
+Size of the test: 9 checks in one script, 3 mutations on scratch copies, and 1 run on the final code. Environment: two Rocky Linux 8.10 containers, the TFTP service installed by the role and the EPICS environment 1.5.0; shorter intervals than the defaults are used where a test only waits. The mutations: without the digest comparison, T4 must fail; with the client started without `timeout`, T7 must fail; without the write rule, a check of T1 that a client cannot write a status PV must fail.
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-28T01:34:38Z (2026-12-27 17:34 PST) to 01:38:57Z | Two Rocky 8.10 containers on one network: the service installed by the role, with firewalld, and EPICS environment 1.5.0 | Pass | `tests/ioc.bash`: 106 of 106 checks for T1 to T9. The four values and the severities were as expected after 2 intervals, the record types are those of the design, no client on the IOC host could write a status PV, and a client on another host could not write a result. The log SHA-256 begins `51b02008`. |
+| T2 | Same run as T1 | Same | Pass | `Timeout`, MINOR at the first and MAJOR at the third failure, `ProbeElapsed` within 1 s above 6 times the client timeout. |
+| T3 | Same run as T1 | Same | Pass | `ServerError` with the reason `File not found`, MAJOR at the third failure. |
+| T4 | Same run as T1 | Same | Pass | `ContentMismatch` for other bytes of the same size, MAJOR at the third failure. |
+| T5 | Same run as T1 | Same | Pass | `Stale` 1 with MAJOR; the six PVs were INVALID, and `LastSuccess` kept its value. |
+| T6 | Same run as T1 | Same | Pass | After a stop during a probe and after a stop between two probes no IOC, client, executor, waiting process, or work file was left. After the start `ProbeResult` and `Failures` were undefined and INVALID, and a client ran at once. |
+| T7 | Same run as T1 | Same | Pass | The parent of the client was `timeout`. The IOC and the executor were killed; the client went on and was gone after the execution bound. The second probe after the restart left the work directory empty. |
+| T8 | Same run as T1 | Same | Pass | After the timeouts, server errors, mismatches, stale state, and the ended client, the first Success set `Failures` to 0 and cleared the severities. |
+| T9 | Same run as T1 | Same | Pass | The ended client gave `Unclassified` and counted as a failure. Each of 10 broken settings stopped the executor and was named. |
+
+##### Closure Evidence
+
+This work is not closed: the landing of the change is open.
+
+| Mutation | Observed At | Result |
+| --- | --- | --- |
+| M-1, the digest is not compared | 2026-12-28T00:41:58Z (2026-12-27 16:41 PST) | As expected: failed at the third mismatch of T4; exit status 1. |
+| M-2, the client starts without `timeout` | 2026-12-28T00:45:06Z (2026-12-27 16:45 PST) | As expected: failed at the parent of the client in T7; exit status 1. |
+| M-3, clients may write the status PVs | 2026-12-28T00:48:55Z (2026-12-27 16:48 PST) | As expected: failed at the write to `ProbeResult` in T1; exit status 1. |
+
+The three mutations ran before the last correction of the executor, which ends the waiting process at a stop; the new check of T6 failed on the executor without that correction. The steps of `docs/IOC_OPERATION.md` were run as written on Debian 13 with EPICS environment 1.5.0 and `ioc-runner` in local mode, against the service in a container, with a Channel Access port of its own and loopback only; the first probe succeeded, a changed digest took effect after the restart, and the stop left no executor and no work file. The logs and the SHA-256 values of the tested files are kept under `work/m19-evidence/`.
+
+Limits. The tests use an interval of 8 s, a client timeout of 1 s, a bound of 7 s, and a stale limit of 16 s; the defaults ran only for the first probe of the page. No IOC runs against the production host. A local user of the IOC host can write a result, because access is decided by the loopback address.
+
 ## Backlog
 
 ### Work
@@ -1535,7 +1640,6 @@ Limits. A dry run needs firewalld, Python 3.8 or later, and access to the packag
 | ID | Work unit | Type | Status | Ready | Deps | Done when / Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | M17 | Many-client U-Boot emulation as a load generator | Milestone | Deferred | No | none | A trial shows that U-Boot clients, each with its own source address, run in the hundreds on one host and fetch files with the U-Boot TFTP command. [Detail](#m17---many-client-u-boot-emulation-as-a-load-generator). |
-| M19 | EPICS IOC monitoring implementation | Milestone | Not started | Yes | M4 | A monitoring IOC runs the download probe of the design against the real service and passes the 8 acceptance tests of the design on a real IOC. [Detail](#m19---epics-ioc-monitoring-implementation). |
 
 ### Backlog Details
 
@@ -1589,74 +1693,6 @@ To be written when the work leaves the deferred state.
 | --- | --- | --- | --- | --- |
 | T1 | Not run | A host where namespaces can be created, and the server | Pending | The work is deferred. |
 | T2 | Not run | Same | Pending | The work is deferred. |
-
-##### Closure Evidence
-
-None.
-
-#### M19 - EPICS IOC monitoring implementation
-
-Origin: dae25fe / M19
-Identity History: none
-GitHub Issue: none
-Status: Not started
-
-##### Summary
-
-Build the monitoring IOC and its probe executor as specified in `docs/IOC_MONITORING.md`, run it against the real TFTP service, and run the acceptance tests of the design on a real IOC.
-
-##### Scope
-
-The IOC database with the 8 status PVs of the design; the probe executor, which runs the shipped atftp client under an execution bound enforced by a separate process, classifies the result, and compares the SHA-256 of the received file; the age update of the design; and the start and stop of the IOC. The repository placement and the implementation approach are decided in the plan of this work.
-
-Out of scope: changes to the TFTP service; the capacity measurement (M5, M13); device acceptance (M6); changes to the design, which are made in `docs/IOC_MONITORING.md`.
-
-##### Completion Criteria
-
-- The IOC serves the status PVs with the record types, alarm fields, and default settings of the design.
-- The executor runs the probe, classifies success, content mismatch, server error, timeout, and unclassified failure as the design states, and writes the results to the PVs.
-- The 8 acceptance tests of the design (success, timeout, server error, content mismatch, stale, shutdown and restart, exit without the orderly stop, recovery) run against a real IOC and the real service, and each result is recorded.
-
-##### Dependencies And Decisions
-
-Depends on M4, which is Complete: the design is the specification of this work. Decision 2026-12-21 (2026-12-20 PST): the implementation is separate from M4 and is recorded here in the Backlog; it is not started.
-
-Repository placement and implementation approach are not decided. The options discussed with the owner on 2026-12-21 (2026-12-20 PST) are a separate repository for the IOC, with the design page staying in this repository; a subdirectory of this repository; and an existing IOC repository. The owner has not chosen one.
-
-##### Implementation Plan
-
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
-Superseded Plan Artifacts: none
-
-To be written when the work leaves the Backlog.
-
-##### Test Plan
-
-| Label | Layer | Method | Environment | Expected Result |
-| --- | --- | --- | --- | --- |
-| T1 | Integration | Run the IOC for 2 intervals and read the PVs. | A real IOC and the real service | `ProbeResult` 0, `Failures` 0, `Stale` 0, every severity NO_ALARM. |
-| T2 | Integration | Add a firewall rule that drops UDP port 69 from the IOC host, read the PVs after 3 failed probes, then remove the rule. | Same | `ProbeResult` 3, `Failures` 3, MINOR at 1 and MAJOR at 3. |
-| T3 | Integration | Rename the probe file on the server and read the PVs after 3 probes. | Same | `ProbeResult` 2, `ProbeReason` holds the server text cut to 39 characters, alarms as in T2. |
-| T4 | Integration | Publish other bytes under the probe name and read the PVs after 3 probes. | Same | `ProbeResult` 1, alarms as in T2. |
-| T5 | Integration | Suspend the executor, wait until `ResultAge` reaches the stale limit plus 2 age update periods, read the PVs, then resume it. | Same | `Stale` 1 with MAJOR, and the six PVs of the stale section INVALID with their last values. |
-| T6 | Integration | Stop the IOC during a Timeout probe, check for leftovers, start it, and read the PVs at once. | Same | No client process and no work file remain after the stop; after the start the status PVs are undefined and INVALID until the first probe completes. |
-| T7 | Integration | Start a Timeout probe and check that the parent process of the client is the process that enforces the execution bound. Kill the IOC, check that no client remains after the execution bound, start the IOC, read the PVs at once, and check after the second probe that the work directory holds no file older than the execution bound. | Same | The parent of the client is not the IOC, no client remains, the first probe starts at once, and no old work file remains. |
-| T8 | Integration | Remove the fault of one of the scenarios above and read the PVs after one interval plus one probe duration. | Same | The first Success sets `Failures` to 0 and clears every severity, including after a stale state. |
-
-##### Verification Results
-
-| Label | Observed At | Environment | Result | Evidence |
-| --- | --- | --- | --- | --- |
-| T1 | Not run | A real IOC and the real service | Pending | The work is not started. |
-| T2 | Not run | Same | Pending | The work is not started. |
-| T3 | Not run | Same | Pending | The work is not started. |
-| T4 | Not run | Same | Pending | The work is not started. |
-| T5 | Not run | Same | Pending | The work is not started. |
-| T6 | Not run | Same | Pending | The work is not started. |
-| T7 | Not run | Same | Pending | The work is not started. |
-| T8 | Not run | Same | Pending | The work is not started. |
 
 ##### Closure Evidence
 
