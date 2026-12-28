@@ -27,6 +27,7 @@ The intended reader administers Linux services. The installation and acceptance 
 | Remove programs and units while retaining data | [Service removal](UNINSTALL.md) |
 | Understand service identity, publication access, and write protection | [Directory ownership and access](PERMISSIONS.md) |
 | Understand socket state, download probes, and monitoring limits | [Service monitoring boundaries](MONITORING.md) |
+| Monitor the service from another host with EPICS | [Run the TFTP monitoring IOC](IOC_OPERATION.md) |
 | Resolve configuration defaults and Make targets | [Configuration and commands](SERVICE.md) |
 | Understand source, installation, and transfer data flow | [Service architecture](ARCHITECTURE.md) |
 | Interpret terms and abbreviations | [Terms and abbreviations](GLOSSARY.md) |

@@ -1,6 +1,6 @@
 # EPICS IOC monitoring design
 
-This page specifies how an Experimental Physics and Industrial Control System (EPICS) Input/Output Controller (IOC) monitors the Trivial File Transfer Protocol (TFTP) service. The monitor performs an actual download over User Datagram Protocol (UDP) and validates the bytes it receives. The repository supplies no such IOC; this page is the design it follows.
+This page specifies how an Experimental Physics and Industrial Control System (EPICS) Input/Output Controller (IOC) monitors the Trivial File Transfer Protocol (TFTP) service. The monitor performs an actual download over User Datagram Protocol (UDP) and validates the bytes it receives. The `ioc` directory of the repository holds the IOC that follows this design; the [operating page](IOC_OPERATION.md) starts it.
 
 A successful probe shows that one client path can download one approved file with the expected content. It does not show disk capacity, internal process health, the health of other published files, or the capacity for simultaneous device boots. See [service monitoring boundaries](MONITORING.md) for those limits.
 
@@ -24,7 +24,7 @@ The execution bound caps one probe whatever the client does. In the observed cas
 ### Probe execution
 
 1. The executor runs the client as `atftp --tftp-timeout <client timeout> --get --remote-file <probe file> --local-file <work file> <host> <port>` under the execution bound.
-2. The work file has a name that no earlier probe used, even in an earlier IOC run: the name includes the IOC process id and the start time of the probe. It lies in a directory that only the executor writes. After each probe, whatever the result, the executor removes the work file and every other file of that directory that is older than the execution bound, because no running client keeps a file that long.
+2. The work file has a name that no earlier probe used, even in an earlier IOC run: the name includes the IOC process id and the start time of the probe. It lies in a directory that only the executor writes. After each probe, whatever the result, the executor removes the work file and every other file of a probe in that directory that is older than the execution bound, because no running client keeps a file that long.
 3. When the client ends, the executor reads its exit status and its output.
 4. Only when the exit status is 0, the executor computes the SHA-256 digest of the received bytes and compares it with the expected digest.
 5. The executor classifies the result in the order of the table below: the comparison of step 4 decides between Success and Content mismatch, the exit status and output decide the failures, and any other outcome is an unclassified failure.
@@ -114,9 +114,9 @@ A result is stale when no probe has completed for longer than the stale limit. I
 ## Startup and shutdown
 
 - **Startup:** every status PV except `Stale` and `ResultAge` is undefined until the first probe completes. `LastSuccess` and `SuccessAge` stay undefined until the first Success, so with a service that is down from the start they stay undefined and INVALID while the other status PVs are defined. An undefined record has the severity INVALID, because the undefined-value severity of a record defaults to INVALID. `Stale` is 0, and `ResultAge` counts from IOC start, so a first probe that never completes turns `Stale` to 1 after the stale limit.
-- **Shutdown:** the IOC ends a running client, removes the work file, and serves no PVs afterwards. A client of the PVs sees a disconnected channel, not a stale value. `Stale` describes only a running IOC.
+- **Shutdown:** the IOC serves no PVs afterwards, and within one second the executor ends a running client, removes the work file, and ends itself. A client of the PVs sees a disconnected channel, not a stale value. `Stale` describes only a running IOC.
 - **Restart:** the IOC saves no value across a restart. `Failures` starts undefined and counts from the first completed probe.
-- **Exit without the orderly stop:** a kill signal, a crash, or a power loss runs none of the shutdown steps, so a client or a work file can remain. The executor starts the client under a separate process that enforces the execution bound, for example the `timeout` command, so a client left behind ends within the execution bound after its start without the IOC. The `timeout` command ended its child after its parent shell was killed with SIGKILL; this was observed with `sleep` and not with the atftp client. A work file left behind never reaches a probe, because each probe uses a new name, and it is removed by the cleanup of a later probe once it is older than the execution bound. The restart then follows the rules above.
+- **Exit without the orderly stop:** a kill signal, a crash, or a power loss runs none of the shutdown steps, so a client or a work file can remain. The executor starts the client under a separate process that enforces the execution bound, for example the `timeout` command, so a client left behind ends within the execution bound after its start without the IOC. `tests/ioc.bash` kills the IOC and the executor while the atftp client runs: the client went on, and none was left after the execution bound. A work file left behind never reaches a probe, because each probe uses a new name, and it is removed by the cleanup of a later probe once it is older than the execution bound. The restart then follows the rules above.
 
 ## Alarm behavior and recovery
 
@@ -134,7 +134,7 @@ A result is stale when no probe has completed for longer than the stale limit. I
 
 ## Scenarios and acceptance tests
 
-In every scenario the next probe starts one interval after the previous start, except after a restart, where the first probe starts at once. The acceptance tests run against a real IOC and the real service, and they belong to the separate work that implements the IOC.
+In every scenario the next probe starts one interval after the previous start, except after a restart, where the first probe starts at once. The acceptance tests run against a real IOC and the real service, and `tests/ioc.bash` runs them.
 
 | Scenario | Trigger on the real service | PV values and alarm | Acceptance test |
 | --- | --- | --- | --- |

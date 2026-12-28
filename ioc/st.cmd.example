@@ -1,0 +1,10 @@
+#!/path/to/epics/base/bin/linux-x86_64/softIoc
+# Copy this file to st.cmd in the IOC directory of the site, make it executable, and set every value.
+epicsEnvSet("TFTP_MONITOR_DIR", "/path/to/atftp-env/ioc")
+epicsEnvSet("TFTP_MONITOR_PREFIX", "PREFIX:")
+epicsEnvSet("TFTP_PROBE_HOST", "tftp.example.org")
+epicsEnvSet("TFTP_PROBE_FILE", "probe.txt")
+epicsEnvSet("TFTP_PROBE_SHA256", "SHA-256 of the approved copy of the probe file")
+epicsEnvSet("TFTP_PROBE_CLIENT", "/opt/atftp/bin/atftp")
+epicsEnvSet("TFTP_PROBE_WORK_DIR", "/path/to/the/IOC/directory/probe-work")
+< $(TFTP_MONITOR_DIR)/tftp-monitor.iocsh

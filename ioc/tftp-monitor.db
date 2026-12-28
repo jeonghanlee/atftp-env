@@ -1,0 +1,187 @@
+# Status of one TFTP probe target, as specified in docs/IOC_MONITORING.md.
+# Macros: P, the site prefix; STALE, the stale limit in seconds.
+
+# A complete result, written by the probe executor and taken by one write to $(P)In:Commit.
+record(longin, "$(P)In:Result") {
+    field(DESC, "Result code of the probe")
+    field(ASG,  "EXECUTOR")
+}
+record(stringin, "$(P)In:Reason") {
+    field(DESC, "Reason text of a server error")
+    field(ASG,  "EXECUTOR")
+}
+record(ai, "$(P)In:Elapsed") {
+    field(DESC, "Duration of the probe")
+    field(ASG,  "EXECUTOR")
+}
+record(stringin, "$(P)In:Success") {
+    field(DESC, "UTC time of the last Success")
+    field(ASG,  "EXECUTOR")
+}
+
+# The count and the times first, then the ages and Stale, then the published values, so that a
+# result ends a stale state in the same step.
+record(fanout, "$(P)In:Commit") {
+    field(DESC, "Take the written result")
+    field(ASG,  "EXECUTOR")
+    field(LNK1, "$(P)Count")
+    field(LNK2, "$(P)DoneTime")
+    field(LNK3, "$(P)IfSuccess")
+    field(LNK4, "$(P)Now")
+    field(LNK5, "$(P)Publish")
+}
+record(calc, "$(P)Count") {
+    field(DESC, "Consecutive failures")
+    field(INPA, "$(P)Count")
+    field(INPB, "$(P)In:Result")
+    field(CALC, "B?A+1:0")
+}
+record(ai, "$(P)DoneTime") {
+    field(DESC, "Completion time of the last probe")
+    field(DTYP, "Soft Timestamp")
+    field(INP,  "@")
+}
+record(calcout, "$(P)IfSuccess") {
+    field(DESC, "Record the time of a Success")
+    field(INPA, "$(P)In:Result")
+    field(CALC, "A=0")
+    field(OOPT, "When Non-zero")
+    field(OUT,  "$(P)SuccessTime.PROC PP")
+}
+record(ai, "$(P)SuccessTime") {
+    field(DESC, "Time of the last Success")
+    field(DTYP, "Soft Timestamp")
+    field(INP,  "@")
+}
+record(ai, "$(P)StartTime") {
+    field(DESC, "Start time of the IOC")
+    field(DTYP, "Soft Timestamp")
+    field(INP,  "@")
+    field(PINI, "YES")
+}
+
+# The ages and Stale, once per second and at each result.
+record(bo, "$(P)Tick") {
+    field(DESC, "Age update period")
+    field(SCAN, "1 second")
+    field(PINI, "YES")
+    field(FLNK, "$(P)Now")
+}
+record(ai, "$(P)Now") {
+    field(DESC, "Current time")
+    field(DTYP, "Soft Timestamp")
+    field(INP,  "@")
+    field(FLNK, "$(P)ResultAge")
+}
+record(calc, "$(P)ResultAge") {
+    field(DESC, "Seconds since the last probe")
+    field(INPA, "$(P)Now")
+    field(INPB, "$(P)DoneTime")
+    field(INPC, "$(P)StartTime")
+    field(CALC, "A-(B>C?B:C)")
+    field(EGU,  "s")
+    field(PREC, "1")
+    field(FLNK, "$(P)StaleCalc")
+}
+record(calc, "$(P)StaleCalc") {
+    field(DESC, "Result older than the stale limit")
+    field(INPA, "$(P)ResultAge")
+    field(INPB, "$(STALE)")
+    field(CALC, "A>B")
+    field(FLNK, "$(P)Stale")
+}
+record(bi, "$(P)Stale") {
+    field(DESC, "No current result")
+    field(INP,  "$(P)StaleCalc")
+    field(ZNAM, "Current")
+    field(ONAM, "Stale")
+    field(OSV,  "MAJOR")
+    field(FLNK, "$(P)StaleInvalid")
+}
+record(bi, "$(P)StaleInvalid") {
+    field(DESC, "INVALID while stale")
+    field(INP,  "$(P)StaleCalc")
+    field(ZNAM, "Current")
+    field(ONAM, "Stale")
+    field(OSV,  "INVALID")
+    field(FLNK, "$(P)SuccessAge")
+}
+record(calc, "$(P)SuccessAge") {
+    field(DESC, "Seconds since the last Success")
+    field(INPA, "$(P)Now")
+    field(INPB, "$(P)SuccessTime MS")
+    field(INPC, "$(P)StaleInvalid MS")
+    field(CALC, "B>0?A-B:0")
+    field(EGU,  "s")
+    field(PREC, "1")
+    field(FLNK, "$(P)OnStale")
+}
+record(calcout, "$(P)OnStale") {
+    field(DESC, "Publish INVALID when stale begins")
+    field(INPA, "$(P)Stale")
+    field(CALC, "A")
+    field(OOPT, "Transition To Non-zero")
+    field(OUT,  "$(P)Publish.PROC PP")
+}
+
+# The published values. While Stale is 1 they keep their values with the severity INVALID.
+record(fanout, "$(P)Publish") {
+    field(DESC, "Publish the last result")
+    field(LNK1, "$(P)ProbeResult")
+    field(LNK2, "$(P)ProbeReason")
+    field(LNK3, "$(P)ProbeElapsed")
+    field(LNK4, "$(P)Failures")
+    field(LNK5, "$(P)LastSuccess")
+}
+record(mbbi, "$(P)ProbeResult") {
+    field(DESC, "Result of the last probe")
+    field(DTYP, "Raw Soft Channel")
+    field(INP,  "$(P)In:Result")
+    field(ZRVL, "0")
+    field(ZRST, "Success")
+    field(ONVL, "1")
+    field(ONST, "ContentMismatch")
+    field(TWVL, "2")
+    field(TWST, "ServerError")
+    field(THVL, "3")
+    field(THST, "Timeout")
+    field(FRVL, "4")
+    field(FRST, "Unclassified")
+    field(SDIS, "$(P)Stale")
+    field(DISV, "1")
+    field(DISS, "INVALID")
+}
+record(stringin, "$(P)ProbeReason") {
+    field(DESC, "Reason of the last server error")
+    field(INP,  "$(P)In:Reason")
+    field(SDIS, "$(P)Stale")
+    field(DISV, "1")
+    field(DISS, "INVALID")
+}
+record(ai, "$(P)ProbeElapsed") {
+    field(DESC, "Duration of the last probe")
+    field(INP,  "$(P)In:Elapsed")
+    field(EGU,  "s")
+    field(PREC, "3")
+    field(SDIS, "$(P)Stale")
+    field(DISV, "1")
+    field(DISS, "INVALID")
+}
+record(longin, "$(P)Failures") {
+    field(DESC, "Consecutive failed probes")
+    field(INP,  "$(P)Count")
+    field(HIGH, "1")
+    field(HSV,  "MINOR")
+    field(HIHI, "3")
+    field(HHSV, "MAJOR")
+    field(SDIS, "$(P)Stale")
+    field(DISV, "1")
+    field(DISS, "INVALID")
+}
+record(stringin, "$(P)LastSuccess") {
+    field(DESC, "UTC time of the last Success")
+    field(INP,  "$(P)In:Success MS")
+    field(SDIS, "$(P)Stale")
+    field(DISV, "1")
+    field(DISS, "INVALID")
+}

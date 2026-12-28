@@ -1,0 +1,13 @@
+# Loads the monitor and starts the probe executor. The startup file sets TFTP_MONITOR_DIR, the
+# prefix, and the probe settings; the settings below have the defaults of docs/IOC_MONITORING.md.
+epicsEnvSet("TFTP_PROBE_PORT", "$(TFTP_PROBE_PORT=69)")
+epicsEnvSet("TFTP_PROBE_INTERVAL", "$(TFTP_PROBE_INTERVAL=60)")
+epicsEnvSet("TFTP_PROBE_CLIENT_TIMEOUT", "$(TFTP_PROBE_CLIENT_TIMEOUT=2)")
+epicsEnvSet("TFTP_PROBE_BOUND", "$(TFTP_PROBE_BOUND=20)")
+epicsEnvSet("TFTP_PROBE_STALE_LIMIT", "$(TFTP_PROBE_STALE_LIMIT=180)")
+
+var asCheckClientIP 1
+asSetFilename("$(TFTP_MONITOR_DIR)/tftp-monitor.acf")
+dbLoadRecords("$(TFTP_MONITOR_DIR)/tftp-monitor.db", "P=$(TFTP_MONITOR_PREFIX),STALE=$(TFTP_PROBE_STALE_LIMIT)")
+iocInit
+system "IOC_PID=$PPID $(TFTP_MONITOR_DIR)/tftp-probe.bash &"

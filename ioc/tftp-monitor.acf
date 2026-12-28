@@ -1,0 +1,12 @@
+# Clients read every PV. Only a client on the IOC host, which is the probe executor, writes a
+# result. The IOC compares the address of the client, because a client can state any host name.
+HAG(local) {localhost}
+ASG(DEFAULT) {
+    RULE(1, READ)
+}
+ASG(EXECUTOR) {
+    RULE(1, READ)
+    RULE(1, WRITE) {
+        HAG(local)
+    }
+}
