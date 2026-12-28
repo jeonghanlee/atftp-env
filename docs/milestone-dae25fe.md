@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. M19, the monitoring IOC in `ioc/`, is Complete. The next action is its start on a production IOC host by the steps of `docs/IOC_OPERATION.md`, which needs the host, the PV prefix, and the order of the owner; it also needs the address of that host in the client list and a probe file on the server. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M20 (role removal of firewall rules for sources not in the list) is Complete; M21 (role stop before removals, dry run, and version check) is Complete. The production host gets both at the next role run, which has to use a role checkout at 254a628 or later and first an update of the checkout on the host. The use of the role beside the roles of `ansible-provision` (D50) belongs to the session of that repository and is not started: it waits for decisions of the owner there, on how the role is fetched, on the use of modules, and on where it runs. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. M19, the monitoring IOC in `ioc/`, is Complete. The next action is its start on a production IOC host by the steps of `docs/IOC_OPERATION.md`, which needs the host, the PV prefix, and the order of the owner; it also needs the address of that host in the client list and a probe file on the server. M22, the repeatable mutation series, is In progress: it is implemented and all checks but T4 passed; T4 and the landing are open. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M20 (role removal of firewall rules for sources not in the list) is Complete; M21 (role stop before removals, dry run, and version check) is Complete. The production host gets both at the next role run, which has to use a role checkout at 254a628 or later and first an update of the checkout on the host. The use of the role beside the roles of `ansible-provision` (D50) belongs to the session of that repository and is not started: it waits for decisions of the owner there, on how the role is fetched, on the use of modules, and on where it runs. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits bb2111a, d91195c, and b582cc5. Container results do not establish production-host acceptance or concurrent-device capacity. The commit numbers in this document name commits of the history as rewritten on 2026-12-16. The number dae25fe in the file name and in the Origin lines is a name only; the commit it named now has the number 8a9fbc2.
 
@@ -40,6 +40,7 @@ This document separates implemented behavior, observed verification, and propose
 | M20 | Role removal of firewall rules for sources not in the list | Milestone | Complete | No | D29, D46, D47 | After a run of the role with a shorter list, the zone holds no rule of the service for the removed address, and a request from it is refused. [Detail](#m20---role-removal-of-firewall-rules-for-sources-not-in-the-list). |
 | M21 | Role stop before removals, dry run, and version check | Milestone | Complete | No | M20, D48, D49, D50 | A run that would remove an unnamed source stops before any change, a dry run reports the changes and makes none, and a checkout at another commit stops the role. [Detail](#m21---role-stop-before-removals-dry-run-and-version-check). |
 | M19 | EPICS IOC monitoring implementation | Milestone | Complete | No | M4, D51, D52, D53 | A monitoring IOC runs the download probe of the design against the real service and passes the 8 acceptance tests of the design on a real IOC. [Detail](#m19---epics-ioc-monitoring-implementation). |
+| M22 | Repeatable mutation series and test coverage reporting | Milestone | In progress | No | D54 | The 8 mutations of the container tests run from the repository with one command, a test that stops early names the checks it did not reach, and every test has a row that says when to run it. [Detail](#m22---repeatable-mutation-series-and-test-coverage-reporting). |
 
 ### Decisions
 
@@ -98,6 +99,7 @@ This document separates implemented behavior, observed verification, and propose
 | D51 | The monitoring IOC of M19 is kept in this repository, in its own directory, and not in a repository of its own. | 2026-12-27 |
 | D52 | The monitoring IOC has no compiled program: a stock `softIoc` loads a database, and a Bash executor runs the probes and writes the results. | 2026-12-28 |
 | D53 | The monitoring IOC runs on a host other than the TFTP server, and the address of that host is in the client list. The host and the PV prefix are site values. | 2026-12-28 |
+| D54 | The mutation series and the report of planned checks cover the container tests `role`, `role-network`, and `ioc`. The other scripts that use `tests/lib.bash` and the mutations of M16, which need a dedicated host or virtual machines, stay as they are. | 2026-12-28 |
 
 ### Assignment History
 
@@ -1632,6 +1634,102 @@ Completed 2026-12-28 (2026-12-27 PST). The IOC, its tests, and its operator page
 The three mutations ran before the last correction of the executor, which ends the waiting process at a stop; the new check of T6 failed on the executor without that correction. The steps of `docs/IOC_OPERATION.md` were run as written on Debian 13 with EPICS environment 1.5.0 and `ioc-runner` in local mode, against the service in a container, with a Channel Access port of its own and loopback only; the first probe succeeded, a changed digest took effect after the restart, and the stop left no executor and no work file. The logs and the SHA-256 values of the tested files are kept under `work/m19-evidence/`.
 
 Limits. The tests use an interval of 8 s, a client timeout of 1 s, a bound of 7 s, and a stale limit of 16 s; the defaults ran only for the first probe of the page. No IOC runs against the production host. A local user of the IOC host can write a result, because access is decided by the loopback address.
+
+#### M22 - Repeatable mutation series and test coverage reporting
+
+Origin: dae25fe / M22
+Identity History: none
+GitHub Issue: none
+Status: In progress
+
+##### Summary
+
+Keep the mutations that prove the container tests in the repository, so that they can run again when a test changes; make a test that stops early name the checks it did not reach; and state for every test when to run it.
+
+##### Scope
+
+- The 8 mutations of M19, M20, and M21, with their expected failures and one runner, in `tests/`.
+- The report of planned checks that were not run, in `tests/lib.bash`, used by `tests/role.bash`, `tests/role-network.bash`, and `tests/ioc.bash`.
+- `docs/VERIFICATION.md`: a row for every test script and, for each, when to run it.
+
+Out of scope: the product code in `ansible/`, `ioc/`, `bin/`, and `configure/`; new checks of product behavior; the existing check names; the mutations and controls of M16, which need virtual machines; the not-run report in `tests/service.bash`, `tests/installation.bash`, `tests/host.bash`, and `tests/uboot.bash`; a CI workflow for the container tests.
+
+##### Completion Criteria
+
+- One command runs the unchanged tests and then the 8 mutations, and each mutation fails at its expected check.
+- A row whose text is not found exactly once stops the series before any test runs.
+- A run that stops early names every planned check that it did not complete; a complete run names none.
+- `docs/VERIFICATION.md` has a row for each executable script in `tests/`, with the change that calls for it.
+
+##### Dependencies And Decisions
+
+The limits of the scope are D54. The premise was observed on 2026-12-28 (2026-12-27 PST) in commit 443450b:
+
+- The runners of the three series are only under `work/`, which Git ignores.
+- The text of 7 of the 8 changes is still in the current code, but both changes of M20 are out of date. M21 moved the selection of the rules to be removed from `tasks/firewall.yml` to `vars/main.yml`, so M-1 no longer applies. M-2 changes a pattern that M21 also uses for the stop before removals, so the role now stops before the check that M-2 is to prove.
+- `tests/lib.bash` ends a script at the first failed check. The summary counts the checks that ran and does not name the others.
+- The table of `docs/VERIFICATION.md` has no row for `tests/role.bash`, `tests/role-network.bash`, `tests/host.bash`, `tests/uboot.bash`, `tests/uboot-build.bash`, and `tests/loadgen.bash`, and no text on when to run a test.
+
+##### Implementation Plan
+
+Plan Status: accepted
+Plan Acceptance: 2026-12-28 (2026-12-27 PST), owner acceptance in session, with both points for the owner (D54)
+Implementation Authorization: 2026-12-28 (2026-12-27 PST), owner authorization in session
+Superseded Plan Artifacts: none
+
+1. In `tests/lib.bash`, add a list of planned checks and a function that marks one as completed. `finish` prints the planned count and each planned check that was not completed. A script that declares no list prints what it prints today. Closes with T2 and T4.
+2. In the three container scripts, declare the planned checks, one per scenario, and mark each after its last assertion. The assertions and their order do not change. Closes with T1 and T2.
+3. Add `tests/mutations.bash` in Bash with Perl for the replacement: a table of 8 rows (name, file, old text, new text, script, expected failing check) and the runner. A row is named for what it breaks, such as `ioc-digest`, and not for a work item. The runner first applies every row to a scratch copy under `work/tmp/` and stops when one does not apply, then runs the unchanged scripts, then the mutations one after the other, and compares the first failed check with the expected one. Names given as arguments select rows. The two rows of M20 get new changes in `vars/main.yml`, and their expected failures are derived again from the current code before the series. Closes with T1 and T3.
+4. In `docs/VERIFICATION.md`, add the missing rows and the text on when to run each script; the mutation series runs when a test script or `tests/lib.bash` changes, not on a change of the product code. Closes with T5 and a second-person pass.
+5. Run the second-person pass before the series, so that the series runs once on the final files.
+
+Points decided by the owner (D54):
+
+- The not-run report covers the three container scripts, which can be run and proven on this host. The other four scripts that use `tests/lib.bash` need a dedicated host or virtual machines and stay as they are.
+- The mutations of M16 stay out, because each run needs the virtual machines.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run `tests/mutations.bash` once without arguments on the final files. | Docker containers on this host | The three unchanged scripts pass with no check named as not run; each of the 8 mutations fails first at its expected check. |
+| T2 | Integration | Read the output of the mutation runs of T1. | Same | Each run that stopped early names the interrupted check and every later planned check, and no completed one. |
+| T3 | Functional | On a scratch copy of the runner, change the old text of one row so that it is not in the file, and run it. | This host, no container | The runner stops before any test, names the row, and exits nonzero. |
+| T4 | Integration | Read the Rocky 8.10 and Rocky 10.2 workflow runs of the pushed commit, which run `tests/service.bash` and `tests/installation.bash` with the changed `tests/lib.bash`. | GitHub Actions | Both workflows succeed, and the two scripts print no planned check. |
+| T5 | Static | Compare the executable scripts in `tests/` with the rows of `docs/VERIFICATION.md`. | This host | Every script has one row, and every row names an existing script. |
+
+Size of the test: 5 checks and one series of 11 runs, 3 unchanged and 8 mutated, on the final files. By the recorded run times the series takes about 50 minutes. Reruns allowed: a run made incomplete by the environment, a mutation whose expected failure was wrong and is corrected, and the series after a change of the test files.
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-28T07:22:37Z (2026-12-27 23:22 PST) to 08:04:55Z | Rocky 8.10 containers on a Debian 13 host | Pass | `tests/mutations.bash`, one run of 42 minutes, exit status 0. The unchanged scripts passed with 125, 30, and 107 checks and every planned check completed; each of the 8 mutations failed first at its expected check. The SHA-256 of the result file begins `1eeff128`. |
+| T2 | Same run as T1 | Same | Pass | In each of the 8 logs, the `[NOT COMPLETED]` lines name the planned check that holds the failed assertion and all later ones, and none that was completed. |
+| T3 | 2026-12-28T07:21:28Z (2026-12-27 23:21 PST) | Debian 13 host, no container | Pass | With the old text of `role-unnamed-removal` changed, the runner named the row and its file and ended with exit status 2 before any test. An unknown row name also ended it with status 2. |
+| T4 | Not run | GitHub Actions | Pending | none |
+| T5 | 2026-12-28T08:05:10Z (2026-12-28 00:05 PST) | Debian 13 host | Pass | Each of the 12 test scripts has one row in each of the two tables, and every named script exists. |
+
+##### Closure Evidence
+
+This work is not closed: T4 and the landing of the change are open.
+
+The rows of the table in `tests/mutations.bash` replace the runners of M19, M20, and M21:
+
+| Row | Earlier mutation | Expected first failure |
+| --- | --- | --- |
+| `role-removal` | M-1 of M20, new text | T4 client of the removed network does not receive the file |
+| `role-other-service` | M-2 of M20, new text | T6 rule of another service stays |
+| `role-unnamed-removal` | M-1 of M21 | T5 role run that would remove an unnamed network fails |
+| `role-dry-run` | M-2 of M21 | T8 dry run changes nothing on the installed host |
+| `role-commit` | M-3 of M21 | T9 run with a checkout at another commit fails |
+| `ioc-digest` | M-1 of M19 | T4 third mismatch raises MAJOR |
+| `ioc-bound` | M-2 of M19 | T7 the parent of the client is timeout |
+| `ioc-write` | M-3 of M19 | T1 a client cannot write ProbeResult |
+
+The logs, the result file, and the SHA-256 values of the tested files are kept under `work/m22-evidence/`. Each of the three container scripts has one check more than before, that every planned check is completed.
+
+Limits. The series shows that these 8 checks can fail, not that every check of the scripts can.
 
 ## Backlog
 
