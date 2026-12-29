@@ -22,6 +22,8 @@ readonly CLIENT_TIMEOUT=1 BOUND=7 INTERVAL=8 STALE_LIMIT=16
 readonly DROP_RULE="rule priority=\"-1\" family=\"ipv4\" source address=\"$IOC_ADDRESS\" service name=\"tftp\" drop"
 readonly SIX_PVS=(ProbeResult ProbeReason ProbeElapsed Failures LastSuccess SuccessAge)
 readonly PLAY_TIMEOUT=1800
+# Where the CA clients of this script find the monitor; empty while no other IOC runs on the host.
+declare -a CA_ROUTE=()
 
 function cleanup {
     local status=$?
@@ -39,7 +41,7 @@ function in_ioc { docker exec "$IOC" "$@"; }
 
 # Prints value and severity of a PV as "value|severity"; an undefined value has its own severity.
 function pv {
-    in_ioc "$BASE/caget" -w 2 -t -F '|' -n "MON:$1" "MON:$1.SEVR" 2>/dev/null | paste -sd'|'
+    docker exec "${CA_ROUTE[@]}" "$IOC" "$BASE/caget" -w 2 -t -F '|' -n "MON:$1" "MON:$1.SEVR" 2>/dev/null | paste -sd'|'
 }
 
 function pv_is {
@@ -262,16 +264,82 @@ function test_unclassified {
 
 function test_settings {
     local setting
-    for setting in TFTP_PROBE_FILE=../etc/passwd TFTP_PROBE_FILE=/etc/passwd "TFTP_PROBE_INTERVAL=$BOUND" TFTP_PROBE_BOUND=6 \
+    for setting in RSRV_SERVER_PORT=abc TFTP_PROBE_FILE=../etc/passwd TFTP_PROBE_FILE=/etc/passwd "TFTP_PROBE_INTERVAL=$BOUND" TFTP_PROBE_BOUND=6 \
         TFTP_PROBE_STALE_LIMIT=15 TFTP_PROBE_SHA256=abc TFTP_PROBE_PORT=70000 TFTP_PROBE_HOST=-x TFTP_PROBE_CLIENT=/no/client \
         TFTP_PROBE_WORK_DIR=/tmp; do
-        capture docker exec --env IOC_PID="$(in_ioc pgrep -f "^$BASE/softIoc ")" --env TFTP_MONITOR_PREFIX=NONE: --env TFTP_PROBE_HOST="$SERVER_ADDRESS" \
+        capture docker exec --env IOC_PID="$(in_ioc pgrep -f "^$BASE/softIoc ")" --env RSRV_SERVER_PORT=5064 \
+            --env TFTP_MONITOR_PREFIX=NONE: --env TFTP_PROBE_HOST="$SERVER_ADDRESS" \
             --env TFTP_PROBE_FILE="$PROBE_FILE" --env TFTP_PROBE_SHA256="$(printf 'a%.0s' {1..64})" --env TFTP_PROBE_PORT=69 \
             --env TFTP_PROBE_CLIENT_TIMEOUT="$CLIENT_TIMEOUT" --env TFTP_PROBE_BOUND="$BOUND" --env TFTP_PROBE_INTERVAL="$INTERVAL" \
             --env TFTP_PROBE_STALE_LIMIT="$STALE_LIMIT" --env TFTP_PROBE_CLIENT=/usr/local/bin/atftp --env TFTP_PROBE_WORK_DIR=/ioc/other \
             --env "$setting" "$IOC" timeout 5 /monitor/tftp-probe.bash
         require "T9 setting $setting stops the executor" test "$RUN_STATUS" -eq 1
         require 'T9 message names the setting' grep -qF "setting ${setting%%=*} " <<< "$RUN_OUTPUT"
+    done
+}
+
+# Points the CA clients of this script at the TCP port of the monitor, which no other IOC answers.
+function find_monitor {
+    local deadline=$((SECONDS + 10)) port=''
+    until port=$(in_ioc bash -c 'ss -lntp | grep "pid=$(pgrep -f "/softIoc [^ ]*/st[.]cmd$")," | grep -oE ":[0-9]+ " | head -n 1 | tr -d ": "') && [[ -n $port ]]; do
+        (( SECONDS < deadline )) || { printf '[ABORT] the monitor listens on no TCP port\n' >&2; exit 1; }
+        sleep 0.2
+    done
+    CA_ROUTE=(--env EPICS_CA_ADDR_LIST= --env EPICS_CA_AUTO_ADDR_LIST=NO --env "EPICS_CA_NAME_SERVERS=127.0.0.1:$port")
+}
+
+function lost_results { in_ioc grep -c 'could not be written' /ioc/ioc.log || true; }
+
+# Waits for two probes and requires that both results arrived.
+function results_arrive {
+    local lost age
+    lost=$(lost_results)
+    sleep $((2 * INTERVAL + 2))
+    require "every result is written beside another IOC that started $1" test "$(lost_results)" = "$lost"
+    require "ProbeResult is Success beside another IOC that started $1" pv_is ProbeResult '0|0'
+    require "Stale is 0 beside another IOC that started $1" pv_is Stale '0|0'
+    age=$(pv ResultAge)
+    require "ResultAge stays below the interval plus the bound beside another IOC that started $1" \
+        awk -v a="${age%|*}" -v m=$((INTERVAL + BOUND)) 'BEGIN{exit !(a != "" && a < m)}'
+}
+
+# Another IOC on the host takes the same CA port.
+function test_other_ioc {
+    run docker exec "$IOC" bash -c 'mkdir /other && printf "#!%s/softIoc\niocInit\n" "$1" > /other/other.cmd && chmod 0755 /other/other.cmd' _ "$BASE"
+    run docker exec --detach "$IOC" bash -c 'cd /other; sleep infinity | ./other.cmd > ioc.log 2>&1'
+    sleep 3
+    require 'another IOC runs on the host' in_ioc grep -q 'iocRun: All initialization complete' /other/ioc.log
+    find_monitor
+    results_arrive 'after the monitor'
+    run docker exec "$IOC" bash -c 'echo exit > /ioc/console'
+    sleep 3
+    require 'the monitor is stopped and the other IOC runs' in_ioc bash -c '! pgrep -f "/softIoc [^ ]*/st[.]cmd$" && pgrep -f "/softIoc [^ ]*/other[.]cmd$"'
+    start_ioc
+    find_monitor
+    results_arrive 'before the monitor'
+    run docker exec "$IOC" pkill -f '/softIoc [^ ]*/other[.]cmd$'
+    sleep 3
+    CA_ROUTE=()
+}
+
+# A start without one of the files of the monitor. The input stays open longer than the time limit,
+# so only an error ends the IOC in time.
+function test_missing_files {
+    local name
+    run docker exec "$IOC" bash -c 'echo exit > /ioc/console'
+    sleep 3
+    require 'no IOC runs before the faulty starts' ioc_stopped
+    for name in directory database access; do
+        run docker exec "$IOC" bash -c 'cp -r /monitor "/$1" && mkdir "/start-$1" && sed "s|\"/monitor\"|\"/$1\"|" /ioc/st.cmd > "/start-$1/st.cmd" && chmod 0755 "/start-$1/st.cmd"' _ "$name"
+    done
+    run docker exec "$IOC" mv /directory /elsewhere
+    run docker exec "$IOC" mv /database/tftp-monitor.db /database/away
+    run docker exec "$IOC" mv /access/tftp-monitor.acf /access/away
+    for name in directory database access; do
+        capture docker exec "$IOC" bash -c 'cd "/start-$1" && exec timeout 5 ./st.cmd < <(sleep 8)' _ "$name"
+        require "a start without the monitor $name ends with an error" bash -c '(( $1 != 0 && $1 != 124 ))' _ "$RUN_STATUS"
+        require "the output names the missing monitor $name" grep -qE "Can't open .*/$name/" <<< "$RUN_OUTPUT"
+        require "no executor runs after the start without the monitor $name" bash -c '! docker exec "$1" pgrep -f tftp-probe.bash >/dev/null' _ "$IOC"
     done
 }
 
@@ -286,7 +354,9 @@ function main {
         'stop during a probe' \
         'kill during a probe' \
         'ended client' \
-        'refused settings'
+        'another IOC on the host' \
+        'refused settings' \
+        'missing monitor files'
     require 'docker is available' command -v docker
     require 'ansible-playbook is available' command -v ansible-playbook
     setup
@@ -298,8 +368,12 @@ function main {
     test_stale
     test_restart
     test_unclassified
+    test_other_ioc
+    complete_check 'another IOC on the host'
     test_settings
     complete_check 'refused settings'
+    test_missing_files
+    complete_check 'missing monitor files'
     require 'every planned check is completed' all_checks_completed
 }
 

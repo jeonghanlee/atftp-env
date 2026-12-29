@@ -57,6 +57,14 @@ row ioc-bound ioc/tftp-probe.bash ioc.bash 'T7 the parent of the client is timeo
 row ioc-write ioc/tftp-monitor.acf ioc.bash 'T1 a client cannot write ProbeResult' \
     $'ASG(DEFAULT) {\n    RULE(1, READ)' \
     $'ASG(DEFAULT) {\n    RULE(1, WRITE)'
+# The executor searches at the common port instead of the port of its own IOC.
+row ioc-search ioc/tftp-probe.bash ioc.bash 'every result is written beside another IOC that started after the monitor' \
+    'export EPICS_CA_NAME_SERVERS="127.0.0.1:$RSRV_SERVER_PORT"' \
+    'export EPICS_CA_ADDR_LIST=127.0.0.1'
+# A failed command of the monitor does not end the IOC.
+row ioc-start-error ioc/tftp-monitor.iocsh ioc.bash 'a start without the monitor database ends with an error' \
+    $'on error break\n' \
+    ''
 
 function stop {
     printf '[ABORT] %s\n' "$1" >&2

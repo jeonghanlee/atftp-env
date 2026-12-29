@@ -1,5 +1,7 @@
 # Loads the monitor and starts the probe executor. The startup file sets TFTP_MONITOR_DIR, the
 # prefix, and the probe settings; the settings below have the defaults of docs/IOC_MONITORING.md.
+# A command that fails ends the IOC. Each startup file needs this setting for its own commands.
+on error break
 epicsEnvSet("TFTP_PROBE_PORT", "$(TFTP_PROBE_PORT=69)")
 epicsEnvSet("TFTP_PROBE_INTERVAL", "$(TFTP_PROBE_INTERVAL=60)")
 epicsEnvSet("TFTP_PROBE_CLIENT_TIMEOUT", "$(TFTP_PROBE_CLIENT_TIMEOUT=2)")

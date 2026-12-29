@@ -12,7 +12,7 @@ The IOC is a client of the service, like a device. Run it on a host other than t
 - The packages of [step 1 of the installation](INSTALL.md#prepare-and-install-the-service), to build the atftp client.
 - The address of the IOC host among the client addresses that the server admits. With the Ansible role, this is `TFTPD_CLIENT_NETWORKS`.
 - A small [published file](PUBLISH.md) for the probe, and an approved copy of it that does not come from the server.
-- A Channel Access server of the IOC that also listens on the loopback address `127.0.0.1`. The IOC accepts results only from there. When `EPICS_CAS_INTF_ADDR_LIST` is set, it must contain `127.0.0.1`.
+- A Channel Access server of the IOC that also listens on the loopback address `127.0.0.1`. The IOC accepts results only from there. When `EPICS_CAS_INTF_ADDR_LIST` is set, it must contain `127.0.0.1`. Other IOCs can run on the same host and use the same Channel Access port.
 
 ## Set up and start the monitor
 
@@ -98,7 +98,7 @@ The IOC is a client of the service, like a device. Run it on a host other than t
    ioc-runner --local start <ioc_name>
    ```
 
-   The first probe starts at once.
+   The first probe starts at once. When a file of the monitor is missing, `ioc-runner` reports that the IOC is crash-looping, and the log of the IOC names the file after `Can't open`. Correct `TFTP_MONITOR_DIR` or the checkout, and restart the IOC.
 
 To change a setting later, edit `st.cmd` and restart the IOC:
 

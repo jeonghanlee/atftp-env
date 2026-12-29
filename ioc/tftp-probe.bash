@@ -32,6 +32,7 @@ function require_number {
 # Checks every setting before the first probe; each message names the setting.
 function check_settings {
     [[ ${IOC_PID:-} =~ ^[0-9]+$ ]] || refuse IOC_PID 'must be the process ID of the IOC'
+    [[ ${RSRV_SERVER_PORT:-} =~ ^[0-9]+$ ]] || refuse RSRV_SERVER_PORT 'must be the TCP port of the Channel Access server of the IOC'
     [[ -n ${TFTP_MONITOR_PREFIX:-} && ! $TFTP_MONITOR_PREFIX =~ [[:space:]] ]] \
         || refuse TFTP_MONITOR_PREFIX 'must be the PV prefix without white space'
     [[ ${TFTP_PROBE_HOST:-} =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] \
@@ -66,16 +67,17 @@ function prepare_work_dir {
         || refuse TFTP_PROBE_WORK_DIR 'must be a directory of this account that no other account can write'
 }
 
-# caput comes from the EPICS base of the IOC and reaches the IOC through the loopback address, which
-# is the only source that the IOC accepts a result from.
+# caput comes from the EPICS base of the IOC. It connects to the loopback address, which is the only
+# source that the IOC accepts a result from, and to the TCP port that the IOC sets in
+# RSRV_SERVER_PORT. A search by UDP could reach another IOC on the host, because IOCs share that port.
 function find_ioc {
     local ioc
     ioc=$(readlink -f "/proc/$IOC_PID/exe") || refuse IOC_PID 'names no running process'
     CAPUT=${TFTP_PROBE_CAPUT:-${ioc%/*}/caput}
     [[ -f $CAPUT && -x $CAPUT ]] || refuse TFTP_PROBE_CAPUT 'must be the absolute path of caput'
     IOC_START=$(process_start "$IOC_PID") || refuse IOC_PID 'names no running process'
-    export EPICS_CA_ADDR_LIST=127.0.0.1 EPICS_CA_AUTO_ADDR_LIST=NO
-    export EPICS_CA_SERVER_PORT=${EPICS_CAS_SERVER_PORT:-${EPICS_CA_SERVER_PORT:-5064}}
+    export EPICS_CA_ADDR_LIST='' EPICS_CA_AUTO_ADDR_LIST=NO
+    export EPICS_CA_NAME_SERVERS="127.0.0.1:$RSRV_SERVER_PORT"
 }
 
 # Prints the start time of a process, which tells it from a later process with the same ID.

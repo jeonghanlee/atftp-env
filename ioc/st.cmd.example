@@ -1,5 +1,6 @@
 #!/path/to/epics/base/bin/linux-x86_64/softIoc
 # Copy this file to st.cmd in the IOC directory of the site, make it executable, and set every value.
+on error break
 epicsEnvSet("TFTP_MONITOR_DIR", "/path/to/atftp-env/ioc")
 epicsEnvSet("TFTP_MONITOR_PREFIX", "PREFIX:")
 epicsEnvSet("TFTP_PROBE_HOST", "tftp.example.org")
