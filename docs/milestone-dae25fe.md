@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. M19, the monitoring IOC in `ioc/`, is Complete. The next action is its start on a production IOC host by the steps of `docs/IOC_OPERATION.md`, which needs the host, the PV prefix, and the order of the owner; it also needs the address of that host in the client list and a probe file on the server. M22, the repeatable mutation series in `tests/mutations.bash`, is Complete. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M20 (role removal of firewall rules for sources not in the list) is Complete; M21 (role stop before removals, dry run, and version check) is Complete. The production host gets both at the next role run, which has to use a role checkout at 254a628 or later and first an update of the checkout on the host. The use of the role beside the roles of `ansible-provision` (D50) belongs to the session of that repository and is not started: it waits for decisions of the owner there, on how the role is fetched, on the use of modules, and on where it runs. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. M19, the monitoring IOC in `ioc/`, is Complete, but it loses its results when another IOC runs on the same host. M23, which corrects this, is In progress: it is implemented and T1 to T4 passed; its landing is open. After it comes the start on a production IOC host by the steps of `docs/IOC_OPERATION.md`, which needs the host, the PV prefix, and the order of the owner; it also needs the address of that host in the client list and a probe file on the server. M22, the repeatable mutation series in `tests/mutations.bash`, is Complete. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M20 (role removal of firewall rules for sources not in the list) is Complete; M21 (role stop before removals, dry run, and version check) is Complete. The production host gets both at the next role run, which has to use a role checkout at 254a628 or later and first an update of the checkout on the host. The use of the role beside the roles of `ansible-provision` (D50) belongs to the session of that repository and is not started: it waits for decisions of the owner there, on how the role is fetched, on the use of modules, and on where it runs. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits bb2111a, d91195c, and b582cc5. Container results do not establish production-host acceptance or concurrent-device capacity. The commit numbers in this document name commits of the history as rewritten on 2026-12-16. The number dae25fe in the file name and in the Origin lines is a name only; the commit it named now has the number 8a9fbc2.
 
@@ -41,6 +41,7 @@ This document separates implemented behavior, observed verification, and propose
 | M21 | Role stop before removals, dry run, and version check | Milestone | Complete | No | M20, D48, D49, D50 | A run that would remove an unnamed source stops before any change, a dry run reports the changes and makes none, and a checkout at another commit stops the role. [Detail](#m21---role-stop-before-removals-dry-run-and-version-check). |
 | M19 | EPICS IOC monitoring implementation | Milestone | Complete | No | M4, D51, D52, D53 | A monitoring IOC runs the download probe of the design against the real service and passes the 8 acceptance tests of the design on a real IOC. [Detail](#m19---epics-ioc-monitoring-implementation). |
 | M22 | Repeatable mutation series and test coverage reporting | Milestone | Complete | No | D54 | The 8 mutations of the container tests run from the repository with one command, a test that stops early names the checks it did not reach, and every test has a row that says when to run it. [Detail](#m22---repeatable-mutation-series-and-test-coverage-reporting). |
+| M23 | Monitoring IOC beside other IOCs and on a faulty start | Milestone | In progress | No | none | Every probe result reaches the PVs while another IOC runs on the same host and port, and a missing monitor file ends the IOC with an error. [Detail](#m23---monitoring-ioc-beside-other-iocs-and-on-a-faulty-start). |
 
 ### Decisions
 
@@ -1730,6 +1731,85 @@ The rows of the table in `tests/mutations.bash` replace the runners of M19, M20,
 The logs, the result file, and the SHA-256 values of the tested files are kept under `work/m22-evidence/`. Each of the three container scripts has one check more than before, that every planned check is completed.
 
 Limits. The series shows that these 8 checks can fail, not that every check of the scripts can.
+
+#### M23 - Monitoring IOC beside other IOCs and on a faulty start
+
+Origin: dae25fe / M23
+Identity History: none
+GitHub Issue: none
+Status: In progress
+
+##### Summary
+
+Make the monitoring IOC of M19 deliver its results when other IOCs run on the same host, and make it stop with an error, instead of running without its PVs, when one of its files is missing.
+
+##### Scope
+
+- `ioc/tftp-probe.bash`: the connection of the executor to the IOC that started it.
+- `ioc/st.cmd.example` and `ioc/tftp-monitor.iocsh`: the stop at the first failed startup command.
+- `tests/ioc.bash` and `tests/mutations.bash`: the checks of both, and the mutations that prove them.
+- `docs/IOC_OPERATION.md`, `docs/IOC_MONITORING.md`, and `docs/VERIFICATION.md`: the text on both.
+
+Out of scope: the PVs, the alarms, and the default settings; access from other clients to the PVs of a host with more than one IOC, which is a matter of the client search lists of the site; the start on a production IOC host.
+
+##### Completion Criteria
+
+- With another IOC on the same host and the same Channel Access port, started before or after the monitor, every probe result reaches the PVs.
+- With a missing monitor directory, database, or access security file, the IOC process ends with a nonzero status.
+- The other acceptance tests of M19 pass unchanged.
+
+##### Dependencies And Decisions
+
+No M, G, or D dependency. The start of the monitor on a production IOC host waits for this work.
+
+Premise, observed on 2026-12-28 with the files of commit 4d10294:
+
+- The executor searches for its records by UDP at the loopback address and the port of the server. When two IOCs share that port, the search can reach the other IOC only, and `caput` does not find the record. In a container without a network, with EPICS environment 1.5.0 and default addresses, the results of 3 probes were lost after another IOC started, and those of 5 probes when the other IOC ran first; `Stale` was 1 in both cases. Alone, no result was lost. The same was seen with `ioc-runner` in local mode on Debian 13. T1 to T9 of M19 ran with one IOC and could not show it.
+- The IOC sets `RSRV_SERVER_PORT` to its own TCP port, and the executor inherits it. A copy of the executor that names `127.0.0.1` with this port in `EPICS_CA_NAME_SERVERS`, and searches nowhere else, lost no result in either order. Each case ran once, with a command that always fails in place of the atftp client.
+- Without `on error break`, a missing database gives a running IOC without PVs, a missing access security file gives a process whose IOC is not initialized while the executor runs, and a wrong monitor directory gives a process without an IOC or an executor. With `on error break` in both startup files, each of the three ends with exit status 2 before the executor starts, and a start without a fault is not changed.
+
+##### Implementation Plan
+
+Plan Status: accepted
+Plan Acceptance: 2026-12-28, owner acceptance in session
+Implementation Authorization: 2026-12-28, owner authorization in session
+Superseded Plan Artifacts: none
+
+1. In `tests/ioc.bash`, add a planned check for another IOC on the host, in both start orders, and one for the three faulty starts. Run the script once on the unchanged `ioc/` and see the first new check fail. Closes with T1.
+2. In `ioc/tftp-probe.bash`, connect to `127.0.0.1` at `RSRV_SERVER_PORT` through `EPICS_CA_NAME_SERVERS` with an empty search list. A missing or malformed `RSRV_SERVER_PORT` stops the executor before the first probe, and the message names it. Closes with T2.
+3. In `ioc/st.cmd.example` and `ioc/tftp-monitor.iocsh`, add `on error break` before the first command. Closes with T3.
+4. In `tests/mutations.bash`, add the rows `ioc-search`, which returns to the search at the common port, and `ioc-start-error`, which removes the stop from `ioc/tftp-monitor.iocsh`. Closes with T4.
+5. In the three pages, state that the monitor can share a host with other IOCs, that a missing file stops the start and where to read it, and the new number of mutations. Closes with a second-person pass, which runs before T4.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Integration | Run the extended `tests/ioc.bash` on a copy with the `ioc/` of commit 4d10294. | Two Rocky Linux 8.10 containers, the TFTP service installed by the role, EPICS environment 1.5.0 | The run fails first at the check that results arrive beside another IOC. |
+| T2 | Integration | In `tests/ioc.bash`, start another IOC on the same port after the monitor and wait for 2 probes; then start the monitor while the other IOC runs and wait for 2 probes. | Same | After each wait `ProbeResult` is 0, `Stale` is 0, `ResultAge` is below the interval plus the bound, and the log holds no failed write. |
+| T3 | Integration | In `tests/ioc.bash`, start the monitor with a wrong monitor directory, without the database, and without the access security file. | Same | Each process ends by itself with a nonzero status, and no executor runs. |
+| T4 | Integration | Run `tests/mutations.bash` once for the 5 rows of `ioc.bash`. | Same | The unchanged script passes, with the checks of T1 to T9 of M19 among them; each row fails first at its expected check. |
+
+Size of the test: 4 checks and 7 runs of `tests/ioc.bash`: 1 on the old files, 1 unchanged, and 5 mutations. By the recorded run times this takes about 30 minutes. The 5 rows of the role are not run, because neither the role, its tests, nor `tests/lib.bash` changes. Reruns allowed: a run made incomplete by the environment, a mutation whose expected failure was wrong and is corrected, and the runs after a change of the test files.
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-28T10:08:17Z (2026-12-28 02:08 PST) to 10:12:53Z | Two Rocky 8.10 containers, the service installed by the role, EPICS environment 1.5.0 | Pass | With the `ioc/` of commit 4d10294, `tests/ioc.bash` failed first at `every result is written beside another IOC that started after the monitor`, after 87 passed checks. The log SHA-256 begins `9532f8a5`. |
+| T2 | 2026-12-28T10:37:52Z (2026-12-28 02:37 PST) to 10:43:02Z | Same | Pass | `tests/ioc.bash`: 129 of 129 checks. In both start orders every result was written, `ProbeResult` and `Stale` were 0, and `ResultAge` stayed below 15 s. |
+| T3 | Same run as T2 | Same | Pass | Without the directory, the database, and the access security file, each process ended with an error within 5 s, the output named the file, and no executor ran. |
+| T4 | 2026-12-28T10:15:05Z (2026-12-28 02:15 PST) to 10:48:18Z, two runs | Same | Pass | `tests/mutations.bash`: the unchanged script passed in both runs, with the checks of T1 to T9 of M19 among them, and each of the 5 rows failed first at its expected check. See Closure Evidence for the rerun of one row. The SHA-256 values of the result files begin `70820a45` and `5716e82f`. |
+
+##### Closure Evidence
+
+This work is not closed: the landing of the change is open.
+
+`tests/ioc.bash` ran 10 times and not 7. The first run on the old files stopped at a defect of the test itself, which did not find the process of the monitor. In the first series the names of three new checks lacked the name of the missing file, so the runner did not accept `ioc-start-error`, although the check of the database failed. After the correction of these three names, the unchanged script and `ioc-start-error` ran again. The other four rows were not repeated: the two versions of `tests/ioc.bash` differ only in these three names, and none of the four runs reached them.
+
+The steps of `docs/IOC_OPERATION.md` for a missing database and for a shared port were run with `ioc-runner` in local mode on Debian 13. Without the database, `start` reported a crash loop with exit status 1, and the log named the file. Beside an IOC that already held port 5064, the monitor took another TCP port, and its results arrived. The logs and the SHA-256 values of the tested files are kept under `work/m23-evidence/`.
+
+Limits. The stop in `ioc/st.cmd.example` itself has no mutation; that both startup files need it was seen in a separate trial, in which each file alone let one or more of the three faulty starts continue. IOCs that serve only other addresses than the loopback address were not tested.
 
 ## Backlog
 
