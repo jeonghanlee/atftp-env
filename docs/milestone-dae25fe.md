@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. M19, the monitoring IOC in `ioc/`, and M23, its correction for a host that runs other IOCs, are Complete. The next action is the start on a production IOC host, from a checkout at ad526c2 or later, by the steps of `docs/IOC_OPERATION.md`, which needs the host, the PV prefix, and the order of the owner; it also needs the address of that host in the client list and a probe file on the server. M22, the repeatable mutation series in `tests/mutations.bash`, is Complete. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M20 (role removal of firewall rules for sources not in the list) is Complete; M21 (role stop before removals, dry run, and version check) is Complete. The production host gets both at the next role run, which has to use a role checkout at 254a628 or later and first an update of the checkout on the host. The use of the role beside the roles of `ansible-provision` (D50) belongs to the session of that repository and is not started: it waits for decisions of the owner there, on how the role is fetched, on the use of modules, and on where it runs. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. M19, the monitoring IOC in `ioc/`, and M23, its correction for a host that runs other IOCs, are Complete. The start on a production IOC host is on hold by decision of the owner on 2026-12-29 (2026-12-28 PST). M24, the network boot of virtual boards with U-Boot, is In progress: it is implemented and T1 to T7 passed; its landing is open. When the monitoring IOC is taken up again, it starts from a checkout at ad526c2 or later, by the steps of `docs/IOC_OPERATION.md`, which needs the host, the PV prefix, and the order of the owner; it also needs the address of that host in the client list and a probe file on the server. M22, the repeatable mutation series in `tests/mutations.bash`, is Complete. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M20 (role removal of firewall rules for sources not in the list) is Complete; M21 (role stop before removals, dry run, and version check) is Complete. The production host gets both at the next role run, which has to use a role checkout at 254a628 or later and first an update of the checkout on the host. The use of the role beside the roles of `ansible-provision` (D50) belongs to the session of that repository and is not started: it waits for decisions of the owner there, on how the role is fetched, on the use of modules, and on where it runs. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits bb2111a, d91195c, and b582cc5. Container results do not establish production-host acceptance or concurrent-device capacity. The commit numbers in this document name commits of the history as rewritten on 2026-12-16. The number dae25fe in the file name and in the Origin lines is a name only; the commit it named now has the number 8a9fbc2.
 
@@ -42,6 +42,7 @@ This document separates implemented behavior, observed verification, and propose
 | M19 | EPICS IOC monitoring implementation | Milestone | Complete | No | M4, D51, D52, D53 | A monitoring IOC runs the download probe of the design against the real service and passes the 8 acceptance tests of the design on a real IOC. [Detail](#m19---epics-ioc-monitoring-implementation). |
 | M22 | Repeatable mutation series and test coverage reporting | Milestone | Complete | No | D54 | The 8 mutations of the container tests run from the repository with one command, a test that stops early names the checks it did not reach, and every test has a row that says when to run it. [Detail](#m22---repeatable-mutation-series-and-test-coverage-reporting). |
 | M23 | Monitoring IOC beside other IOCs and on a faulty start | Milestone | Complete | No | none | Every probe result reaches the PVs while another IOC runs on the same host and port, and a missing monitor file ends the IOC with an error. [Detail](#m23---monitoring-ioc-beside-other-iocs-and-on-a-faulty-start). |
+| M24 | Network boot of virtual boards with U-Boot under QEMU | Milestone | In progress | No | D55, D56 | Virtual Zynq boards with the public U-Boot boot from the service as the role installs it, store their uploads, update a virtual flash, and start from flash without the service. [Detail](#m24---network-boot-of-virtual-boards-with-u-boot-under-qemu). |
 
 ### Decisions
 
@@ -101,6 +102,8 @@ This document separates implemented behavior, observed verification, and propose
 | D52 | The monitoring IOC has no compiled program: a stock `softIoc` loads a database, and a Bash executor runs the probes and writes the results. | 2026-12-28 |
 | D53 | The monitoring IOC runs on a host other than the TFTP server, and the address of that host is in the client list. The host and the PV prefix are site values. | 2026-12-28 |
 | D54 | The mutation series and the report of planned checks cover the container tests `role`, `role-network`, and `ioc`. The other scripts that use `tests/lib.bash` and the mutations of M16, which need a dedicated host or virtual machines, stay as they are. | 2026-12-28 |
+| D55 | The PSC boot test covers the script that updates the flash as well as the one that only reads, and it boots 8 units together. | 2026-12-30 |
+| D56 | The boot test uses the public U-Boot source and a boot script and flash layout of its own, built and run in Debian 13 containers, and no software or settings of the PSC or of another device. This replaces the use of the PSC U-Boot and its boot script in the first plan of M24. | 2026-12-30 |
 
 ### Assignment History
 
@@ -1810,6 +1813,86 @@ Completed 2026-12-29 (2026-12-28 PST). The correction, its tests, and the pages 
 The steps of `docs/IOC_OPERATION.md` for a missing database and for a shared port were run with `ioc-runner` in local mode on Debian 13. Without the database, `start` reported a crash loop with exit status 1, and the log named the file. Beside an IOC that already held port 5064, the monitor took another TCP port, and its results arrived. The logs and the SHA-256 values of the tested files are kept under `work/m23-evidence/`.
 
 Limits. The stop in `ioc/st.cmd.example` itself has no mutation; that both startup files need it was seen in a separate trial, in which each file alone let one or more of the three faulty starts continue. IOCs that serve only other addresses than the loopback address were not tested.
+
+#### M24 - Network boot of virtual boards with U-Boot under QEMU
+
+Origin: dae25fe / M24
+Identity History: none
+GitHub Issue: none
+Status: In progress
+
+##### Summary
+
+Boot virtual Zynq-7000 boards, which run U-Boot on QEMU, by DHCP and TFTP from the service that the role installs, so that the service is checked with a boot loader as its client and without a device.
+
+##### Scope
+
+- A test script that builds the public U-Boot source at a fixed commit, makes a virtual flash for each unit, and boots the units against the service with firewalld and an upload directory.
+- A boot script and a flash layout of the test's own: the download of an image and a program, an update of the flash that keeps the MAC address of the unit, an upload, and the boot from flash when the TFTP service does not answer.
+- The mutations of its checks in `tests/mutations.bash`, and the text in `docs/VERIFICATION.md`.
+
+Out of scope: the boot script, the U-Boot, and the firmware of any real device; device acceptance (M6); the capacity measurement (M13); the first stage loader and programmable logic of the chip; a CI workflow.
+
+##### Completion Criteria
+
+- One command builds U-Boot and boots the units, and each published file that a unit receives is equal to the published bytes.
+- The upload of each unit is stored in the upload directory; with a path outside it, the server refuses the upload and the boot goes on.
+- The updating script writes the published files to the virtual flash and keeps the MAC address of the unit, and the next boot writes nothing.
+- Without an answer of the TFTP service, a unit starts the program from its flash.
+
+##### Dependencies And Decisions
+
+No M or G dependency. The test covers the updating script and 8 units (D55), and uses no software or settings of a real device (D56). This work does not replace M6.
+
+The first version of this work used the U-Boot and the boot script of the PSC, which are not public. It passed its checks on 2026-12-30, and D56 replaces it before it was committed.
+
+Premise, observed on 2026-12-30 in containers on a Debian 13 host: U-Boot `v2026.10`, built with `xilinx_zynq_virt_defconfig` in a Debian 13 container, ran on the `xilinx-zynq-a9` machine of QEMU 10.0.13 without a change of its source. It read its environment from the virtual flash, took its address and the script name by DHCP, ran the script, and wrote the flash. The upload command is part of the build only with the classic network stack of U-Boot.
+
+##### Implementation Plan
+
+Plan Status: accepted
+Plan Acceptance: 2026-12-30, owner acceptance in session (D56)
+Implementation Authorization: 2026-12-30, owner authorization in session
+Superseded Plan Artifacts: the plan of the PSC version, which was not committed
+
+1. In `tests/uboot-board/`, add the image of the build tools and QEMU, the configuration fragment, the initial flash environment, the boot script, and the tool that runs the units. Closes with T1.
+2. Add `tests/uboot-board.bash`, which builds U-Boot, installs the service in a Rocky Linux 8.10 container by the role, publishes the files, and runs the scenarios with the planned checks of `tests/lib.bash`. Closes with T1 to T6.
+3. Add three rows to `tests/mutations.bash`. Closes with T7.
+4. Describe the test in `docs/VERIFICATION.md`. Closes with a second-person pass, which runs before T2 to T7.
+
+##### Test Plan
+
+| Label | Layer | Method | Environment | Expected Result |
+| --- | --- | --- | --- | --- |
+| T1 | Functional | Build U-Boot from a source that holds the commit of the test, and give a source that does not hold it. | Container on this host | The build succeeds with the upload command; the other source is refused and the message names the commit. |
+| T2 | Integration | Boot 8 units together with the script that only reads. | Rocky Linux 8.10 container with the service installed by the role, firewalld, and uploads on; the units in a Debian 13 container | Each unit starts the program; the script, the image, and the program in its memory are equal to the published bytes, and its flash is unchanged. |
+| T3 | Integration | Read the uploads of T2. Then boot one unit with a script whose upload path lies outside the upload directory. | Same | One file for each address of T2 in the upload directory; the other upload is refused, no file is created, and the program starts. |
+| T4 | Integration | Boot one unit with the updating script from a blank flash, and let it boot twice. | Same | The flash holds the published image and program, both environments hold the MAC address of the unit and the published variable, and the second boot writes nothing and starts the program. |
+| T5 | Integration | With the flash of T4, boot one unit after the socket and the service are stopped, and one while the firewall drops the requests. | Same | Each unit starts the program from its flash, within 60 s after the DHCP answer. |
+| T6 | Integration | Boot one unit whose address is not in the client list. | Same | It receives no file and starts the program from its flash. |
+| T7 | Integration | Run `tests/mutations.bash` with the three rows: other bytes in the published image, the upload path of T3 used in T2, and the update of the environment without the merge. | Same | The unchanged script passes; each row fails first at the comparison of T2, at the upload of T3, and at the MAC address of T4. |
+
+Size of the test: 7 checks in one series of 4 runs with 8 units, 1 unchanged and 3 mutated, estimated at 20 minutes by the runs of the PSC version. Reruns allowed: a run made incomplete by the environment, a mutation whose expected failure was wrong and is corrected, and the series after a change of the test files.
+
+##### Verification Results
+
+| Label | Observed At | Environment | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| T1 | 2026-12-30T19:33:21Z (2026-12-30 11:33 PST) to 19:37:16Z | Containers on a Debian 13 host | Pass | U-Boot `v2026.10` was built with the upload command from an unchanged source, and a source without the commit was refused with a message that named it. |
+| T2 | Same run as T1 | Rocky 8.10 container with the service installed by the role, firewalld, and uploads on; 8 units in a Debian 13 container with QEMU 10.0.13 | Pass | `tests/uboot-board.bash`: 79 of 79 checks for T1 to T6. Each of the 8 units started the program, the script, image, and program in its memory were equal to the published bytes, and no flash changed. The log SHA-256 begins `c4e585e6`. |
+| T3 | Same run as T1 | Same | Pass | One upload for each of the 8 addresses. With the path outside the upload directory the server stored nothing, U-Boot reported the failed upload, and the program started. |
+| T4 | Same run as T1 | Same, one unit from a blank flash | Pass | The flash held the published image and program, both environments held the MAC address of the unit and the published variable, and the second boot skipped both updates, wrote nothing, and started the program. |
+| T5 | Same run as T1 | Same | Pass | With the service stopped the program started from flash within 1 s after the DHCP answer, and with the requests dropped by the firewall 33 s after it. |
+| T6 | Same run as T1 | Same, a unit outside the client list | Pass | The unit received no file and started the program from its flash 33 s after the DHCP answer. |
+| T7 | 2026-12-30T19:33:21Z (2026-12-30 11:33 PST) to 19:44:40Z | Same as T2 | Pass | `tests/mutations.bash` with the three rows: the unchanged script passed, and each row failed first at its expected check. The SHA-256 of the result file begins `2ecae9e3`. |
+
+##### Closure Evidence
+
+This work is not closed: the landing of the change is open.
+
+Before the series the script was run once with 2 units, and it passed. The series of T7 runs the unchanged script first, which is the run of T1 to T6. The logs and the SHA-256 values of the tested files are kept under `work/m24-evidence/generic/`.
+
+Limits. U-Boot started from its file and not from the flash, and the first stage loader of a board is not emulated. The boot script and the flash layout are the test's own, so the test does not show that the boot script of a real device works. No real device has booted from this test or from the production host.
 
 ## Backlog
 
