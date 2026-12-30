@@ -14,10 +14,11 @@ Select checks for installed configuration, real service behavior, and client-net
 | `bash tests/ioc.bash` | The monitoring IOC against the service: every result, the alarms, the stale state, stop, kill, and restart of the IOC, another IOC on the same host, refused writes, refused settings, and missing files | Docker host with privileged-container support and Ansible | Builds one image and downloads one; creates and removes two containers and one network; retains images |
 | `bash tests/role.bash` | The Ansible role: installation, settings and refused settings, the firewall rules, the second run, the dry run, the version check, and the upload directory | Docker host with privileged-container support and Ansible | Builds one image; creates and removes five containers; retains the image |
 | `bash tests/role-network.bash` | The firewall rules of the role with real clients: downloads from a listed network, refusal of an unlisted and of a removed network, and the stop before an unnamed removal | Docker host with privileged-container support and Ansible | Builds one image; creates and removes four containers and two networks; retains the image |
-| `tests/mutations.bash` | That `role.bash`, `role-network.bash`, and `ioc.bash` can fail: each of 10 changes to a copy of the code fails at its expected check | The same host as those three scripts, with Perl | Runs the three scripts and then each change; keeps the copies and logs in `work/tmp/atftp-mutations.<series_id>` |
+| `tests/mutations.bash` | That `role.bash`, `role-network.bash`, `ioc.bash`, and `uboot-board.bash` can fail: each of 13 changes to a copy of the code fails at its expected check | The same host as those four scripts, with Perl | Runs the four scripts and then each change; keeps the copies and logs in `work/tmp/atftp-mutations.<series_id>` |
 | `tests/host.bash` | The Ansible role under SELinux and firewalld with real clients, across a reboot | Two or three dedicated Rocky Linux 8.10 virtual machines, over SSH | Installs the service, replaces the firewall rules of the service in the zone, and reboots the server |
 | `tests/uboot-build.bash` | Build of the U-Boot image that `uboot.bash` starts | Docker host | Downloads the U-Boot source and writes the image to the given directory |
 | `tests/uboot.bash` | Download by U-Boot, and its refusal when unlisted | Host with QEMU, and a dedicated Rocky Linux 8.10 virtual machine, over SSH | Installs the service and changes the firewall rules on the virtual machine |
+| `bash tests/uboot-board.bash` | Network boot of virtual Zynq boards with U-Boot under QEMU: the received bytes, the upload, an update of the flash, and the boot from flash without the service | Docker host with `/dev/net/tun`, privileged-container support, Git, and Ansible | Fetches the U-Boot source once into `work/tmp/uboot-upstream`; builds two images and U-Boot; creates and removes two containers and one network; retains the images |
 | `tests/loadgen.bash` | Time and content of many concurrent boot downloads, by the [capacity plan](CAPACITY_PLAN.md) | Dedicated server and client hosts | Loads the network and the server; writes one record per client; with uploads, writes files on the server |
 
 The lifecycle suite executes the installed programs and real systemd units. It uses the shipped fixture in `tests/fixtures/download.txt`. It must not run against an operational service: it interrupts transfers and publishes a world-writable overwrite probe.
@@ -38,13 +39,14 @@ Continuous integration (CI) runs `tests/service.bash` and `tests/installation.ba
 | `tests/ioc.bash` | A change in `ioc/`, or of the pinned atftp version |
 | `tests/role.bash` | A change in `ansible/`, or of a Make rule or setting that the role uses |
 | `tests/role-network.bash` | A change of the firewall tasks, the preflight tasks, or the variables of the role |
-| `tests/mutations.bash` | A change of `role.bash`, `role-network.bash`, `ioc.bash`, or `lib.bash` in `tests/`, not a change of the code under test |
+| `tests/mutations.bash` | A change of `role.bash`, `role-network.bash`, `ioc.bash`, `uboot-board.bash`, or `lib.bash` in `tests/`, not a change of the code under test |
 | `tests/host.bash` | A change of the role or the units, before it reaches a production host |
 | `tests/uboot-build.bash` | A change of the U-Boot release or its configuration in `tests/uboot-build/` |
 | `tests/uboot.bash` | A new U-Boot image, or a change of the pinned atftp version |
+| `tests/uboot-board.bash` | A change of the upload setting, of the pinned atftp version, or of the test board in `tests/uboot-board/` |
 | `tests/loadgen.bash` | A change of the thread limit, the timeouts, the server hardware, or the number of devices |
 
-The role installs the published repository and not the working tree, so `role.bash`, `role-network.bash`, and `ioc.bash` test a changed unit or Make rule only after it is pushed. Each of the three scripts uses fixed container and network names, so do not run a script twice at the same time or beside `mutations.bash`.
+The role installs the published repository and not the working tree, so `role.bash`, `role-network.bash`, `ioc.bash`, and `uboot-board.bash` test a changed unit or Make rule only after it is pushed. Each of the four scripts uses fixed container and network names, so do not run a script twice at the same time or beside `mutations.bash`.
 
 A row of `tests/mutations.bash` replaces text of the code under test. When that text changes, the script stops and names the row; correct the row, and derive its expected check again.
 
@@ -108,10 +110,32 @@ The script prints its evidence directory, `/tmp/atftp-network.<run_id>`. It reta
 
 Container restart checks do not establish OS reboot behavior. This procedure does not exercise production firewall rules, SELinux policy, physical devices, or concurrent-load capacity.
 
+## Boot virtual boards with U-Boot
+
+This procedure checks the service with a boot loader as a client. QEMU emulates a Zynq-7000 board with its network interface and flash, and U-Boot on it boots by DHCP and TFTP from the service as the Ansible role installs it, with the upload directory `device1/upload`. The boot script, the flash layout, and the published files belong to the test and describe no real device.
+
+Prerequisites: a Docker host with `/dev/net/tun` and privileged-container support, Git, Ansible with the `community.docker` collection, and network access for image and source downloads.
+
+1. From the repository root, boot 8 virtual boards:
+
+   ```bash
+   bash tests/uboot-board.bash
+   ```
+
+   The script fetches the public U-Boot source at a fixed commit and builds it with `tests/uboot-board/fragment.config`. To use a checkout that holds that commit, add `--uboot-source <uboot_directory>`.
+
+   Verification requires exit status zero and the final output:
+
+   ```text
+   PASS: U-Boot test boards under QEMU against the service on a Rocky Linux 8.10 container
+   ```
+
+The first stage loader of a real board is not emulated; U-Boot starts from its file and not from the flash. The test does not stand in for the boot of a real device from the server.
+
 ## Results and verification limits
 
 Retain OS version, source tag, site settings, endpoint, client location, output, and exit status for acceptance. Every mandatory check must pass; a missing prerequisite or an unexecuted check cannot count as success.
 
 CI runs real systemd in disposable Rocky 8.10 and 10.2 containers. Those results cover installed state and local lifecycle behavior. They do not verify a deployment host's firewall, SELinux policy, OS reboot, external client network, or device firmware-loading behavior.
 
-The isolated suites print assertion totals and retain their temporary workspace on failure. Set `KEEP_WORKSPACE=1` to retain it after success. `role.bash`, `role-network.bash`, and `ioc.bash` also print the planned checks: after an early stop, each `[NOT COMPLETED]` line names a check that the run interrupted or did not reach. The client check removes its temporary download on exit.
+The isolated suites print assertion totals and retain their temporary workspace on failure. Set `KEEP_WORKSPACE=1` to retain it after success. `role.bash`, `role-network.bash`, `ioc.bash`, and `uboot-board.bash` also print the planned checks: after an early stop, each `[NOT COMPLETED]` line names a check that the run interrupted or did not reach. The client check removes its temporary download on exit.

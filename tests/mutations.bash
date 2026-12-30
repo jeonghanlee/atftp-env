@@ -13,6 +13,8 @@ unset BASH_ENV ENV
 
 ROOT=$(cd -- "${BASH_SOURCE[0]%/*}/.." && pwd -P)
 readonly ROOT
+# The copies share the U-Boot source that uboot-board.bash fetched, when there is one.
+if [[ -z ${UBOOT_BOARD_SOURCE:-} && -d $ROOT/work/tmp/uboot-upstream ]]; then export UBOOT_BOARD_SOURCE="$ROOT/work/tmp/uboot-upstream"; fi
 readonly ROLE=ansible/roles/atftp
 readonly -a TREE=(ansible ioc tests)
 declare -a ROWS=()
@@ -65,6 +67,18 @@ row ioc-search ioc/tftp-probe.bash ioc.bash 'every result is written beside anot
 row ioc-start-error ioc/tftp-monitor.iocsh ioc.bash 'a start without the monitor database ends with an error' \
     $'on error break\n' \
     ''
+# One byte range of the image on the server differs from the published file.
+row board-image tests/uboot-board.bash uboot-board.bash 'unit 1 received the published image' \
+    $'    run docker exec "$SERVER" systemctl start atftpd.socket\n\n' \
+    $'    run docker exec "$SERVER" dd if=/dev/urandom of="$ROOT/$DEVICE_DIR/image.bin" bs=1 count=16 seek=4000000 conv=notrunc\n    run docker exec "$SERVER" systemctl start atftpd.socket\n\n'
+# The boot script sends the dump to the device directory, which the service does not write.
+row board-dump-path tests/uboot-board.bash uboot-board.bash 'the dump of unit 1 is stored in the upload directory' \
+    'make_script read n "$UPLOAD_DIR/dump"' \
+    'make_script read n "$DEVICE_DIR/dump"'
+# The boot script replaces the environment of the unit instead of merging the published one into it.
+row board-environment tests/uboot-board.bash uboot-board.bash 'the environment at 0xe00000 keeps the MAC address of the unit' \
+    '-e "s|@DUMP@|$3|"' \
+    '-e "s|@DUMP@|$3|" -e "s/env import -c /env import -d -c /"'
 
 function stop {
     printf '[ABORT] %s\n' "$1" >&2
@@ -154,7 +168,7 @@ function main {
     copy_tree "$SERIES/unchanged"
     for name in "${selected[@]}"; do apply_row "$name"; done
     report "SHA-256 of mutations.bash $(digest_of "$SERIES/unchanged/tests/mutations.bash"), of lib.bash $(digest_of "$SERIES/unchanged/tests/lib.bash")"
-    for script in role.bash role-network.bash ioc.bash; do
+    for script in role.bash role-network.bash ioc.bash uboot-board.bash; do
         if [[ -n ${needed[$script]:-} ]]; then run_unchanged "$script"; fi
     done
     for name in "${selected[@]}"; do run_row "$name"; done
