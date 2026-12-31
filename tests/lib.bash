@@ -15,6 +15,19 @@ declare -a PLANNED_CHECKS=()
 declare -A COMPLETED_CHECKS=()
 cd -- "$TEST_ROOT"
 
+# The platform of the server containers of the role tests, chosen by ATFTP_PLATFORM.
+readonly PLATFORM=${ATFTP_PLATFORM:-rocky-8.10}
+case $PLATFORM in
+    rocky-8.10) ROLE_BUILD_ARGS=(--build-arg ROCKY_VERSION=8.10 --build-arg PYTHON=python3.9) ;;
+    rocky-10.3) ROLE_BUILD_ARGS=(--build-arg ROCKY_VERSION=10.3 --build-arg PYTHON=python3) ;;
+    *) printf '[ABORT] Unknown ATFTP_PLATFORM %s; use rocky-8.10 or rocky-10.3\n' "$PLATFORM" >&2; exit 1 ;;
+esac
+# The sourced test scripts use this image and these arguments.
+# shellcheck disable=SC2034
+readonly ROLE_IMAGE="atftp-role-base:${PLATFORM#*-}"
+# shellcheck disable=SC2034
+readonly -a ROLE_BUILD_ARGS
+
 function require {
     local message=$1
     shift

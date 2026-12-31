@@ -32,23 +32,5 @@ atftp_repo_url: https://github.com/jeonghanlee/atftp-env.git
 atftp_repo_version: master
 atftp_checkout_dir: /opt/src/atftp-env
 
-# Packages from the installation procedure.
-atftp_packages:
-  - git
-  - make
-  - sudo
-  - tree
-  - which
-  - autoconf
-  - automake
-  - gcc
-  - gcc-c++
-  - glibc-devel
-  - libtool
-  - flex
-  - binutils
-  - systemd
-  - bash
-  - /usr/bin/timeout
-  - gawk
-  - diffutils
+# Packages from the installation procedure, listed for each distribution family in vars/.
+atftp_packages: "{{ atftp_family_packages }}"

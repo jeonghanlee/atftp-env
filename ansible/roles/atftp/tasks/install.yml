@@ -1,25 +1,6 @@
 ---
-# The dnf module needs python3-dnf in the Ansible interpreter, which Rocky 8
-# does not provide for python3.9, so the command line tool is used instead.
-- name: List the packages that a run would install or upgrade
-  ansible.builtin.command:
-    argv: "{{ ['dnf', 'install', '--assumeno'] + atftp_packages }}"
-  register: atftp_dnf_plan
-  when: ansible_check_mode
-  check_mode: false
-  changed_when: "'Nothing to do' not in atftp_dnf_plan.stdout"
-  failed_when: "'Nothing to do' not in atftp_dnf_plan.stdout and 'Operation aborted' not in atftp_dnf_plan.stdout ~ atftp_dnf_plan.stderr"
-
-- name: Show the package plan
-  ansible.builtin.debug:
-    var: atftp_dnf_plan.stdout_lines
-  when: ansible_check_mode and atftp_dnf_plan is changed
-
-- name: Install the build and service packages
-  ansible.builtin.command:
-    argv: "{{ ['dnf', 'install', '-y'] + atftp_packages }}"
-  register: atftp_dnf
-  changed_when: "'Nothing to do' not in atftp_dnf.stdout"
+- name: Install the packages of the distribution family
+  ansible.builtin.include_tasks: "packages-{{ ansible_facts.os_family }}.yml"
 
 - name: Create the parent of the checkout
   ansible.builtin.file:

@@ -12,7 +12,6 @@ unset BASH_ENV ENV
 # shellcheck source=tests/lib.bash
 source "${BASH_SOURCE[0]%/*}/lib.bash"
 
-readonly IMAGE=atftp-role-base:8.10
 readonly PLAY_TIMEOUT=1800
 readonly READY_TIMEOUT=60
 readonly NET_LISTED=atftp-role-net-listed
@@ -36,7 +35,7 @@ function cleanup {
     if (( TEST_FAILED != 0 )); then status=1; fi
     finish "$status"
     if (( status == 0 )); then
-        printf '%s\n' 'PASS: Ansible role network acceptance on Rocky Linux 8.10 containers'
+        printf 'PASS: Ansible role network acceptance on %s containers\n' "$PLATFORM"
     fi
     exit "$status"
 }
@@ -57,7 +56,7 @@ function start_server {
     local name=$1
     CONTAINERS+=("$name")
     run docker run --detach --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock \
-        --network "$NET_LISTED" --name "$name" "$IMAGE"
+        --network "$NET_LISTED" --name "$name" "$ROLE_IMAGE"
     run docker network connect "$NET_UNLISTED" "$name"
     wait_running "$name"
 }
@@ -65,7 +64,7 @@ function start_server {
 function start_client {
     local name=$1 network=$2
     CONTAINERS+=("$name")
-    run docker run --detach --network "$network" --name "$name" "$IMAGE" sleep infinity
+    run docker run --detach --network "$network" --name "$name" "$ROLE_IMAGE" sleep infinity
 }
 
 function address_of {
@@ -136,7 +135,8 @@ function main {
     require 'docker is available' command -v docker
     require 'ansible-playbook is available' command -v ansible-playbook
     WORKSPACE=$(mktemp -d "$TEST_ROOT/work/tmp/atftp-role-net.XXXXXX")
-    run docker build --quiet --tag "$IMAGE" "$TEST_ROOT/tests/role"
+    printf '[INFO] platform %s\n' "$PLATFORM"
+    run docker build --quiet "${ROLE_BUILD_ARGS[@]}" --tag "$ROLE_IMAGE" "$TEST_ROOT/tests/role"
     NETWORKS+=("$NET_LISTED" "$NET_UNLISTED")
     run docker network create --subnet "$SUBNET_LISTED" "$NET_LISTED"
     run docker network create --subnet "$SUBNET_UNLISTED" "$NET_UNLISTED"

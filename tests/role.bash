@@ -9,7 +9,6 @@ unset BASH_ENV ENV
 # shellcheck source=tests/lib.bash
 source "${BASH_SOURCE[0]%/*}/lib.bash"
 
-readonly IMAGE=atftp-role-base:8.10
 readonly PLAY_TIMEOUT=1800
 readonly READY_TIMEOUT=60
 readonly NETWORKS='["192.0.2.0/24","198.51.100.0/24"]'
@@ -40,7 +39,7 @@ function cleanup {
     if (( TEST_FAILED != 0 )); then status=1; fi
     finish "$status"
     if (( status == 0 )); then
-        printf '%s\n' 'PASS: Ansible role on a Rocky Linux 8.10 container'
+        printf 'PASS: Ansible role on a %s container\n' "$PLATFORM"
     fi
     exit "$status"
 }
@@ -48,7 +47,7 @@ function cleanup {
 function start_container {
     local name=$1 state deadline
     CONTAINERS+=("$name")
-    run docker run --detach --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock --name "$name" "$IMAGE"
+    run docker run --detach --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock --name "$name" "$ROLE_IMAGE"
     deadline=$((SECONDS + READY_TIMEOUT))
     until state=$(docker exec "$name" systemctl is-system-running 2>/dev/null) && [[ $state == running ]]; do
         if (( SECONDS >= deadline )); then
@@ -118,7 +117,8 @@ function main {
     require 'docker is available' command -v docker
     require 'ansible-playbook is available' command -v ansible-playbook
     WORKSPACE=$(mktemp -d "$TEST_ROOT/work/tmp/atftp-role.XXXXXX")
-    run docker build --quiet --tag "$IMAGE" "$TEST_ROOT/tests/role"
+    printf '[INFO] platform %s\n' "$PLATFORM"
+    run docker build --quiet "${ROLE_BUILD_ARGS[@]}" --tag "$ROLE_IMAGE" "$TEST_ROOT/tests/role"
     extra='{"TFTPD_CLIENT_NETWORKS":'"$NETWORKS"',"TFTPD_FIREWALL_ZONE":"public"}'
 
     # T1: valid inputs on a container without the service.

@@ -5,9 +5,7 @@
 - name: Read the enablement of the distribution TFTP units
   ansible.builtin.command:
     argv: [systemctl, is-enabled, "{{ item }}"]
-  loop:
-    - tftp.socket
-    - tftp.service
+  loop: "{{ atftp_distribution_units }}"
   register: atftp_enabled
   changed_when: false
   check_mode: false
@@ -16,9 +14,7 @@
 - name: Read the activity of the distribution TFTP units
   ansible.builtin.command:
     argv: [systemctl, is-active, "{{ item }}"]
-  loop:
-    - tftp.socket
-    - tftp.service
+  loop: "{{ atftp_distribution_units }}"
   register: atftp_active
   changed_when: false
   check_mode: false
@@ -30,8 +26,8 @@
       - atftp_enabled.results[item].stdout != 'enabled'
       - atftp_active.results[item].stdout not in ['active', 'activating']
     quiet: true
-    fail_msg: "The distribution unit {{ ['tftp.socket', 'tftp.service'][item] }} is active or enabled; stop and disable it before installing atftpd."
-  loop: [0, 1]
+    fail_msg: "The distribution unit {{ atftp_distribution_units[item] }} is active or enabled; stop and disable it before installing atftpd."
+  loop: "{{ range(atftp_distribution_units | length) | list }}"
 
 - name: Find the xinetd TFTP definition
   ansible.builtin.stat:

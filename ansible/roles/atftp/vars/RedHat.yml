@@ -1,0 +1,26 @@
+---
+# The RedHat family, which holds Rocky Linux.
+# The build and service packages of the installation procedure.
+atftp_family_packages:
+  - git
+  - make
+  - sudo
+  - tree
+  - which
+  - autoconf
+  - automake
+  - gcc
+  - gcc-c++
+  - glibc-devel
+  - libtool
+  - flex
+  - binutils
+  - systemd
+  - bash
+  - /usr/bin/timeout
+  - gawk
+  - diffutils
+# The units of the TFTP server that the distribution ships.
+atftp_distribution_units:
+  - tftp.socket
+  - tftp.service

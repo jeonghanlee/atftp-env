@@ -12,7 +12,7 @@ unset BASH_ENV ENV
 # shellcheck source=tests/lib.bash
 source "${BASH_SOURCE[0]%/*}/lib.bash"
 
-readonly SERVER_IMAGE=atftp-role-base:8.10 BENCH_IMAGE=atftp-uboot-board
+readonly BENCH_IMAGE=atftp-uboot-board
 readonly NETWORK=atftp-board-net SUBNET=192.0.2.0/24 ADDRESS_PREFIX=192.0.2.
 readonly SERVER_ADDRESS=192.0.2.10 BENCH_ADDRESS=192.0.2.20
 readonly SERVER=atftp-board-server BENCH=atftp-board-bench
@@ -60,7 +60,7 @@ function cleanup {
     docker network rm "$NETWORK" >/dev/null 2>&1 || true
     if (( TEST_FAILED != 0 )); then status=1; fi
     finish "$status"
-    if (( status == 0 )); then printf '%s\n' 'PASS: U-Boot test boards under QEMU against the service on a Rocky Linux 8.10 container'; fi
+    if (( status == 0 )); then printf 'PASS: U-Boot test boards under QEMU against the service on a %s container\n' "$PLATFORM"; fi
     exit "$status"
 }
 
@@ -144,7 +144,7 @@ function setup {
     local deadline unit clients='' name
     run docker network create --subnet "$SUBNET" "$NETWORK"
     run docker run --detach --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock \
-        --network "$NETWORK" --ip "$SERVER_ADDRESS" --name "$SERVER" "$SERVER_IMAGE"
+        --network "$NETWORK" --ip "$SERVER_ADDRESS" --name "$SERVER" "$ROLE_IMAGE"
     deadline=$((SECONDS + 60))
     until [[ $(in_server systemctl is-system-running 2>/dev/null || true) == running ]]; do
         (( SECONDS < deadline )) || { printf '[ABORT] server container is not ready\n' >&2; exit 1; }
@@ -290,7 +290,7 @@ function main {
     require 'ansible-playbook is available' command -v ansible-playbook
     if [[ -n $SOURCE ]]; then SOURCE=$(cd -- "$SOURCE" && pwd -P); fi
     WORKSPACE=$(mktemp -d "$TEST_ROOT/work/tmp/atftp-board.XXXXXX")
-    long image-server.log docker build --tag "$SERVER_IMAGE" "$TEST_ROOT/tests/role"
+    long image-server.log docker build "${ROLE_BUILD_ARGS[@]}" --tag "$ROLE_IMAGE" "$TEST_ROOT/tests/role"
     long image-bench.log docker build --tag "$BENCH_IMAGE" "$BOARD"
     build
     make_files

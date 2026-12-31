@@ -27,7 +27,7 @@ The client check sends only a download request and does not change server files.
 
 ## When to run each check
 
-Continuous integration (CI) runs `tests/service.bash` and `tests/installation.bash` on both Rocky Linux releases for each pull request and for each push to `master`, except a push that changes only Markdown files in the repository root. The table names the changes that call for each check. Run by hand every check that CI does not run:
+Continuous integration (CI) runs `tests/service.bash` and `tests/installation.bash` on both Rocky Linux releases for each pull request and for each push to `master`, except a push that changes only Markdown files in the repository root. The table names the changes that call for each check. The role is verified on Rocky Linux 8.10 and 10.3, so run `role.bash`, `role-network.bash`, and `uboot-board.bash` once for each of the two platforms, as [Select the server platform](#select-the-server-platform) shows. Run by hand every check that CI does not run:
 
 | Check | Run after |
 | --- | --- |
@@ -49,6 +49,16 @@ Continuous integration (CI) runs `tests/service.bash` and `tests/installation.ba
 The role installs the published repository and not the working tree, so `role.bash`, `role-network.bash`, `ioc.bash`, and `uboot-board.bash` test a changed unit or Make rule only after it is pushed. Each of the four scripts uses fixed container and network names, so do not run a script twice at the same time or beside `mutations.bash`.
 
 A row of `tests/mutations.bash` replaces text of the code under test. When that text changes, the script stops and names the row; correct the row, and derive its expected check again.
+
+## Select the server platform
+
+`tests/role.bash`, `tests/role-network.bash`, and `tests/uboot-board.bash` run the server on Rocky Linux 8.10. To run it on Rocky Linux 10.3, set `ATFTP_PLATFORM`:
+
+```bash
+ATFTP_PLATFORM=rocky-10.3 bash tests/role.bash
+```
+
+The value `rocky-8.10` selects the default. `tests/mutations.bash` passes the variable to the scripts that it runs. `tests/ioc.bash` always runs the server on Rocky Linux 8.10, also inside the mutation series. Every test script that loads `tests/lib.bash` stops on any other non-empty value of `ATFTP_PLATFORM`.
 
 ## Run verification in order
 
@@ -127,7 +137,7 @@ Prerequisites: a Docker host with `/dev/net/tun` and privileged-container suppor
    Verification requires exit status zero and the final output:
 
    ```text
-   PASS: U-Boot test boards under QEMU against the service on a Rocky Linux 8.10 container
+   PASS: U-Boot test boards under QEMU against the service on a rocky-8.10 container
    ```
 
 The first stage loader of a real board is not emulated; U-Boot starts from its file and not from the flash. The test does not stand in for the boot of a real device from the server.
