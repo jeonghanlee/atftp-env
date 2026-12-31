@@ -22,6 +22,9 @@ readonly CLIENT_TIMEOUT=1 BOUND=7 INTERVAL=8 STALE_LIMIT=16
 readonly DROP_RULE="rule priority=\"-1\" family=\"ipv4\" source address=\"$IOC_ADDRESS\" service name=\"tftp\" drop"
 readonly SIX_PVS=(ProbeResult ProbeReason ProbeElapsed Failures LastSuccess SuccessAge)
 readonly PLAY_TIMEOUT=1800
+# The longest wait in seconds for what has to happen. It gives no limit to the product; it ends a
+# wait for what never happens.
+readonly WAIT_LIMIT=60
 # Where the CA clients of this script find the monitor; empty while no other IOC runs on the host.
 declare -a CA_ROUTE=()
 
@@ -84,6 +87,29 @@ function no_leftovers {
     files=$(in_ioc bash -c 'ls -A /ioc/work')
     ! client_running && ! in_ioc pgrep -f 'tftp-probe.bash|sleep [0-9]+[.][0-9]{6}' >/dev/null && [[ -z $files ]] || { printf 'left: %s\n' "$files" >&2; in_ioc ps -ef >&2; return 1; }
 }
+
+# On failure the output names the processes of the executor and lists every process of the IOC container.
+function no_executor {
+    local found
+    found=$(in_ioc pgrep -af tftp-probe.bash) || return 0
+    printf 'left:\n%s\n' "$found" >&2
+    in_ioc ps -eo pid,ppid,etimes,args >&2
+    return 1
+}
+
+function wait_until {
+    local deadline=$((SECONDS + WAIT_LIMIT))
+    until "$@"; do
+        (( SECONDS < deadline )) || return 1
+        sleep 0.2
+    done
+}
+
+function executor_gone { ! in_ioc pgrep -f tftp-probe.bash >/dev/null; }
+function other_ioc_gone { ! in_ioc pgrep -f '/softIoc [^ ]*/other[.]cmd$' >/dev/null; }
+
+# Waits for the end of the executor; when it does not end, no_executor names what is left.
+function wait_no_executor { wait_until executor_gone || no_executor; }
 
 function drop_probe { run docker exec "$SERVER" firewall-cmd --zone=public --add-rich-rule="$DROP_RULE"; }
 function admit_probe { run docker exec "$SERVER" firewall-cmd --zone=public --remove-rich-rule="$DROP_RULE"; }
@@ -209,7 +235,7 @@ function test_restart {
     # T6: orderly stop between two probes.
     require 'T6 the IOC runs and no client runs before the first stop' between_probes
     run docker exec "$IOC" bash -c 'echo exit > /ioc/console'
-    sleep 3
+    require 'T6 the executor ends after a stop between two probes' wait_no_executor
     require 'T6 no IOC remains after a stop between two probes' ioc_stopped
     require 'T6 no process or work file remains after a stop between two probes' no_leftovers
     start_ioc
@@ -221,7 +247,7 @@ function test_restart {
     require 'T6 a client runs' wait_client
     require 'T6 the IOC runs' ioc_running
     run docker exec "$IOC" bash -c 'echo exit > /ioc/console'
-    sleep 3
+    require 'T6 the executor ends after a stop during a probe' wait_no_executor
     require 'T6 no IOC remains' ioc_stopped
     require 'T6 no client, executor, or work file remains' no_leftovers
     start_ioc
@@ -307,18 +333,17 @@ function results_arrive {
 function test_other_ioc {
     run docker exec "$IOC" bash -c 'mkdir /other && printf "#!%s/softIoc\niocInit\n" "$1" > /other/other.cmd && chmod 0755 /other/other.cmd' _ "$BASE"
     run docker exec --detach "$IOC" bash -c 'cd /other; sleep infinity | ./other.cmd > ioc.log 2>&1'
-    sleep 3
-    require 'another IOC runs on the host' in_ioc grep -q 'iocRun: All initialization complete' /other/ioc.log
+    require 'another IOC runs on the host' wait_until in_ioc grep -q 'iocRun: All initialization complete' /other/ioc.log
     find_monitor
     results_arrive 'after the monitor'
     run docker exec "$IOC" bash -c 'echo exit > /ioc/console'
-    sleep 3
+    require 'the executor ends after the stop beside another IOC' wait_no_executor
     require 'the monitor is stopped and the other IOC runs' in_ioc bash -c '! pgrep -f "/softIoc [^ ]*/st[.]cmd$" && pgrep -f "/softIoc [^ ]*/other[.]cmd$"'
     start_ioc
     find_monitor
     results_arrive 'before the monitor'
     run docker exec "$IOC" pkill -f '/softIoc [^ ]*/other[.]cmd$'
-    sleep 3
+    wait_until other_ioc_gone || { printf '[ABORT] the other IOC did not stop\n' >&2; exit 1; }
     CA_ROUTE=()
 }
 
@@ -327,7 +352,7 @@ function test_other_ioc {
 function test_missing_files {
     local name
     run docker exec "$IOC" bash -c 'echo exit > /ioc/console'
-    sleep 3
+    require 'the executor of the stopped IOC ends before the faulty starts' wait_no_executor
     require 'no IOC runs before the faulty starts' ioc_stopped
     for name in directory database access; do
         run docker exec "$IOC" bash -c 'cp -r /monitor "/$1" && mkdir "/start-$1" && sed "s|\"/monitor\"|\"/$1\"|" /ioc/st.cmd > "/start-$1/st.cmd" && chmod 0755 "/start-$1/st.cmd"' _ "$name"
@@ -339,7 +364,7 @@ function test_missing_files {
         capture docker exec "$IOC" bash -c 'cd "/start-$1" && exec timeout 5 ./st.cmd < <(sleep 8)' _ "$name"
         require "a start without the monitor $name ends with an error" bash -c '(( $1 != 0 && $1 != 124 ))' _ "$RUN_STATUS"
         require "the output names the missing monitor $name" grep -qE "Can't open .*/$name/" <<< "$RUN_OUTPUT"
-        require "no executor runs after the start without the monitor $name" bash -c '! docker exec "$1" pgrep -f tftp-probe.bash >/dev/null' _ "$IOC"
+        require "no executor runs after the start without the monitor $name" no_executor
     done
 }
 
