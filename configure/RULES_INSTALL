@@ -1,9 +1,25 @@
-.PHONY: install uninstall reinstall src_install src_uninstall src_clean conf_install service.setup service.check
+.PHONY: install uninstall reinstall src_install src_uninstall src_clean conf_install conf_uninstall service.setup service.check method.check
 
 reinstall: uninstall install
 
-install: service.setup src_install conf_install sd_install sd_reload sd_enable
+ifeq ($(TFTPD_INSTALL_METHOD),package)
+# The distribution package starts its units with its own settings when it is installed, so
+# they are stopped here and the next start reads the drop-ins.
+install: method.check service.setup conf_install sd_install sd_reload sd_enable sd_stop
+else
+install: method.check service.setup src_install conf_install sd_install sd_reload sd_enable
+endif
 	$(QUIET)printf '%s\n' 'Installed. Start the socket with: make sd_start'
+
+## Refuse to mix the two installation methods on one host
+method.check:
+ifeq ($(TFTPD_INSTALL_METHOD),package)
+	$(QUIET)test -x "$(TFTPD_SERVER)" || { printf '%s\n' 'Install the distribution package atftpd first.' >&2; exit 1; }
+	$(QUIET)test ! -e "$(SYSTEMD_PATH)/$(SYSTEMD_FILENAME)" || { printf '%s\n' 'A source installation is present; remove it with: make uninstall TFTPD_INSTALL_METHOD=source' >&2; exit 1; }
+else
+	$(QUIET)test ! -e "$(SYSTEMD_PATH)/$(SYSTEMD_FILENAME).d/10-atftp-env.conf" || { printf '%s\n' 'A package installation is present; remove it with: make uninstall TFTPD_INSTALL_METHOD=package' >&2; exit 1; }
+	$(QUIET)state=$$(command -v dpkg-query >/dev/null && dpkg-query -W -f='$${db:Status-Status}' atftpd 2>/dev/null || true); case "$$state" in ''|not-installed|config-files) ;; *) printf '%s\n' 'The package atftpd ships units of the same names; remove it or set TFTPD_INSTALL_METHOD=package.' >&2; exit 1 ;; esac
+endif
 
 ## Create the service account, the TFTP directory, and the upload directory when uploads are on
 service.setup:
@@ -36,15 +52,28 @@ ifeq ($(TFTPD_UPLOAD),1)
 endif
 	$(QUIET)test -z "$$(find "$(INSTALL_LOCATION)" -xdev \( ! -user root -o ! -group root \) -print -quit)"
 	$(QUIET)test -z "$$(find "$(INSTALL_LOCATION)" -xdev ! -type l -perm /022 -print -quit)"
+ifeq ($(TFTPD_INSTALL_METHOD),source)
 	$(QUIET)test -x "$(INSTALL_LOCATION)/bin/atftp"
-	$(QUIET)test -x "$(INSTALL_LOCATION)/sbin/atftpd"
+endif
+	$(QUIET)test -x "$(TFTPD_SERVER)"
 	$(QUIET)test -r "$(INSTALL_LOCATION)/$(APPNAME_CONF)"
-	$(QUIET)systemd-analyze verify "$(SYSTEMD_PATH)/$(SYSTEMD_FILENAME)" "$(SYSTEMD_PATH)/$(SYSTEMD_SOCKET)"
-	$(QUIET)$(SUDO) /bin/bash -p ./bin/check-service.bash "$(SYSTEMD_PATH)/$(SYSTEMD_FILENAME)" "$(SYSTEMD_PATH)/$(SYSTEMD_SOCKET)" "$(USERID)" "$(GROUPID)" "$(TFTPD_DIR)" "$(INSTALL_LOCATION)" "$(APPNAME_CONF)" "$(TFTPD_ADDRESS):$(TFTPD_PORT)" "$(SYSTEMD_RELOAD)" "$(TFTPD_OPTIONS)" "$(if $(filter 1,$(TFTPD_UPLOAD)),$(TFTPD_UPLOAD_PATH))"
+ifeq ($(TFTPD_INSTALL_METHOD),package)
+	$(QUIET)systemd-analyze verify --man=no "$(SYSTEMD_FILENAME)" "$(SYSTEMD_SOCKET)"
+else
+	$(QUIET)systemd-analyze verify "$(SYSTEMD_SERVICE_TARGET)" "$(SYSTEMD_SOCKET_TARGET)"
+endif
+	$(QUIET)$(SUDO) /bin/bash -p ./bin/check-service.bash "$(SYSTEMD_SERVICE_TARGET)" "$(SYSTEMD_SOCKET_TARGET)" "$(USERID)" "$(GROUPID)" "$(TFTPD_DIR)" "$(INSTALL_LOCATION)" "$(APPNAME_CONF)" "$(TFTPD_ADDRESS):$(TFTPD_PORT)" "$(SYSTEMD_RELOAD)" "$(TFTPD_OPTIONS)" "$(if $(filter 1,$(TFTPD_UPLOAD)),$(TFTPD_UPLOAD_PATH))" "$(TFTPD_SERVER)"
 	$(QUIET)systemctl is-enabled "$(SYSTEMD_SOCKET)"
 	$(QUIET)printf '%s\n' 'PASS: installed service configuration'
 
+ifeq ($(TFTPD_INSTALL_METHOD),package)
+uninstall: sd_stop sd_disable sd_clean conf_uninstall sd_reload
+else
 uninstall: sd_stop sd_disable sd_clean src_uninstall sd_reload
+endif
+
+conf_uninstall:
+	$(SUDO) rm -rf $(INSTALL_LOCATION)
 
 clean: src_clean
 
@@ -58,8 +87,11 @@ debugconf:
 endif
 
 conf_install: conf.properties
+	$(QUIET) $(SUDO) $(INSTALL) -d -o root -g root -m 755 $(INSTALL_LOCATION)
 	$(QUIET) $(SUDO) $(INSTALL) -o root -g root -m 644 -b $(SITE_TEMPLATE_PATH)/$(APPNAME_CONF) $(INSTALL_LOCATION)/
+ifeq ($(TFTPD_INSTALL_METHOD),source)
 	$(QUIET) $(SUDO) $(INSTALL) -o root -g root -m 755 -b $(SITE_TEMPLATE_PATH)/$(APPNAME_MAIN_SCRIPT) $(INSTALL_LOCATION)/
+endif
 
 src_install:
 	$(QUIET) $(SUDO) make -C $(SRC_PATH) install 

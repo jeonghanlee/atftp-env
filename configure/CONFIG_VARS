@@ -19,6 +19,21 @@ TFTPD_UPLOAD_DIR_MODE:=0755
 ### The published root, or the device directory that holds the upload directory
 TFTPD_UPLOAD_PARENT:=$(patsubst %/,%,$(dir $(TFTPD_UPLOAD_PATH)))
 
+ifeq ($(filter $(TFTPD_INSTALL_METHOD),source package),)
+$(error TFTPD_INSTALL_METHOD must be source or package)
+endif
+### The server program and the unit files of the installation: whole units for the source
+### installation, drop-ins over the units of the distribution package for the package one
+ifeq ($(TFTPD_INSTALL_METHOD),package)
+TFTPD_SERVER:=/usr/sbin/in.tftpd
+SYSTEMD_SERVICE_TARGET:=$(SYSTEMD_PATH)/$(SYSTEMD_FILENAME).d/10-atftp-env.conf
+SYSTEMD_SOCKET_TARGET:=$(SYSTEMD_PATH)/$(SYSTEMD_SOCKET).d/10-atftp-env.conf
+else
+TFTPD_SERVER:=$(INSTALL_LOCATION)/sbin/atftpd
+SYSTEMD_SERVICE_TARGET:=$(SYSTEMD_PATH)/$(SYSTEMD_FILENAME)
+SYSTEMD_SOCKET_TARGET:=$(SYSTEMD_PATH)/$(SYSTEMD_SOCKET)
+endif
+
 # These allow developers to override the variable
 -include $(TOP)/../CONFIG_VARS.local
 -include $(TOP)/configure/CONFIG_VARS.local

@@ -60,7 +60,8 @@ function read_unit {
         [[ $key =~ ^[A-Za-z][A-Za-z0-9]*$ ]] || fail "Invalid unit key in $path"
         value=${line#*=}
         value=${value##+([[:space:]])}
-        [[ ! -v parser_fields[$key] ]] || fail "Duplicate unit assignment $key in $path"
+        # An empty assignment resets the setting of an earlier unit file; its value follows.
+        [[ ! -v parser_fields[$key] || -z ${parser_fields[$key]} ]] || fail "Duplicate unit assignment $key in $path"
         parser_fields["$key"]=$value
     done < "$path"
 }
@@ -237,26 +238,42 @@ function check_process {
     fi
 }
 
+# The unit of a unit file, or of a drop-in file in the directory <unit>.d.
+function unit_of {
+    local parent=${1%/*}
+    if [[ $parent == *.d ]]; then
+        parent=${parent##*/}
+        printf '%s\n' "${parent%.d}"
+    else
+        printf '%s\n' "${1##*/}"
+    fi
+}
+
 function main {
     local service socket user group data install conf endpoint live options line assignment='' key value
     local unit socket_unit default_service response expected pid current upload
     local -a words=()
-    (( $# == 11 )) ||
-        fail 'Usage: check-service.bash service socket user group data install conf endpoint live options upload'
+    local program package=0
+    (( $# == 12 )) ||
+        fail 'Usage: check-service.bash service socket user group data install conf endpoint live options upload program'
     service=$1 socket=$2 user=$3 group=$4 data=$5 install=$6 conf=$7 endpoint=$8 live=$9 options=${10} upload=${11}
+    program=${12}
+    [[ $program == "$install/sbin/atftpd" ]] || package=1
     [[ -z $upload || $upload == "$data"/[A-Za-z0-9_]*([A-Za-z0-9_-])?(/[A-Za-z0-9_]*([A-Za-z0-9_-])) ]] ||
         fail 'upload directory must be a plain name below the data directory or below one directory in it'
-    unit=${service##*/}
-    socket_unit=${socket##*/}
+    unit=$(unit_of "$service")
+    socket_unit=$(unit_of "$socket")
     [[ $live == 0 || $live == 1 ]] || fail 'live must be 0 or 1'
     read -r -a words <<< "$options"
     if (( ${#words[@]} == 0 )) || [[ ${words[-1]} != "$data" ]]; then
         fail 'configured OPTIONS must end with the approved data directory'
     fi
-    SERVER_ARGUMENTS=("$install/sbin/atftpd" "${words[@]}")
-    for key in "$install/bin/atftp" "$install/sbin/atftpd" "$install/atftpd.bash"; do
-        check_program "$key"
-    done
+    SERVER_ARGUMENTS=("$program" "${words[@]}")
+    check_program "$program"
+    if (( package == 0 )); then
+        check_program "$install/bin/atftp"
+        check_program "$install/atftpd.bash"
+    fi
     require_owned "$install/$conf"
     while IFS= read -r line || [[ -n ${line:-} ]]; do
         line=${line##+([[:space:]])}
@@ -277,7 +294,9 @@ function main {
         esac
         expect INSTALLED_SERVICE "$key" "$value" "$service"
     done
-    expect INSTALLED_SERVICE ExecStart "$install/sbin/atftpd \$OPTIONS" "$service"
+    expect INSTALLED_SERVICE ExecStart "$program \$OPTIONS" "$service"
+    # The unit of the distribution package runs under a changing account without this.
+    (( package == 0 )) || expect INSTALLED_SERVICE DynamicUser no "$service"
     expect INSTALLED_SERVICE EnvironmentFile "$install/$conf" "$service"
     check_mount_exceptions INSTALLED_SERVICE "$service" "$upload"
     expect INSTALLED_SOCKET ListenDatagram "$endpoint" "$socket"
@@ -292,14 +311,15 @@ function main {
         expect LIVE_SOCKET NeedDaemonReload no 'live socket'
         expect LIVE_SOCKET Triggers "$unit" 'live socket'
         response=$(bus_property "$unit" ExecStart) || fail 'Cannot inspect live service ExecStart'
-        expected="a(sasbttttuii) 1 \"$install/sbin/atftpd\" 2 \"$install/sbin/atftpd\" \"\$OPTIONS\" "
+        expected="a(sasbttttuii) 1 \"$program\" 2 \"$program\" \"\$OPTIONS\" "
         [[ $response == "$expected"* ]] || fail 'live service ExecStart differs from the approved command'
         response=$(bus_property "$unit" EnvironmentFiles) || fail 'Cannot inspect live service EnvironmentFiles'
         [[ $response == "a(sb) 1 \"$install/$conf\" false" ]] ||
             fail 'live service EnvironmentFiles differ from the approved configuration'
         live_properties "$unit" \
-            User,Group,ProtectSystem,ReadOnlyPaths,NoNewPrivileges,PrivateTmp,ProtectHome,StandardInput,ReadWritePaths,BindPaths,TemporaryFileSystem,RootDirectory,RootImage,NeedDaemonReload,MainPID,ActiveState \
+            User,Group,ProtectSystem,ReadOnlyPaths,NoNewPrivileges,PrivateTmp,ProtectHome,StandardInput,ReadWritePaths,BindPaths,TemporaryFileSystem,RootDirectory,RootImage,NeedDaemonReload,MainPID,ActiveState,DynamicUser \
             LIVE_SERVICE
+        (( package == 0 )) || expect LIVE_SERVICE DynamicUser no 'live service'
         for key in User Group ProtectSystem ReadOnlyPaths NoNewPrivileges PrivateTmp ProtectHome StandardInput; do
             expect LIVE_SERVICE "$key" "${INSTALLED_SERVICE[$key]}" 'live service'
         done

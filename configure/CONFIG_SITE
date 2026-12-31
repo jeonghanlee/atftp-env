@@ -10,6 +10,9 @@ INSTALL_LOCATION=$(INSTALL_PATH)/$(APPNAME)
 #APPFULLNAME="Advanced TFTP"
 
 
+# source builds atftpd into INSTALL_LOCATION; package serves with the installed
+# distribution package atftpd (Debian) under the same units policy.
+TFTPD_INSTALL_METHOD=source
 TFTPD_TIMEOUT=300
 TFTPD_PORT=69
 TFTPD_ADDRESS=0.0.0.0

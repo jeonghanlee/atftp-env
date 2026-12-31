@@ -33,6 +33,8 @@ conf.systemd0: $(SYSTEMD_FILENAME).in
 	$(QUIET)sed -e "s|@DOCURL@|$(DOCURL)|g" \
 				-e "s|@INSTALL_LOCATION@|$(INSTALL_LOCATION)|g" \
 				-e "s|@APPNAME_CONF@|$(APPNAME_CONF)|g" \
+				-e "s|@TFTPD_SERVER@|$(TFTPD_SERVER)|g" \
+				$(if $(filter package,$(TFTPD_INSTALL_METHOD)),-e "s|^EnvironmentFile=|EnvironmentFile=\nEnvironmentFile=|" -e "s|^ExecStart=|DynamicUser=no\nExecStart=\nExecStart=|") \
 				-e "s|@USERID@|$(USERID)|g" \
 				-e "s|@GROUPID@|$(GROUPID)|g" \
 				-e "s|@TFTPD_DIR@|$(TFTPD_DIR)|g" \
@@ -43,26 +45,29 @@ conf.systemd0.show: $(SYSTEMD_FILENAME).in
 	@cat -b $(basename $<)
 
 install.systemd0: $(SYSTEMD_FILENAME).in
-	$(QUIET)$(SUDO) $(INSTALL_DATA) -o root -g root -b $(basename $<) $(SYSTEMD_PATH)/
+	$(QUIET)$(SUDO) $(INSTALL) -d -o root -g root -m 0755 $(dir $(SYSTEMD_SERVICE_TARGET))
+	$(QUIET)$(SUDO) $(INSTALL_DATA) -o root -g root -b $(basename $<) $(SYSTEMD_SERVICE_TARGET)
 
 install.systemd0.show:
-	$(QUIET)cat -b $(SYSTEMD_PATH)/$(SYSTEMD_FILENAME)
+	$(QUIET)cat -b $(SYSTEMD_SERVICE_TARGET)
 #
 conf.systemd1: $(SYSTEMD_SOCKET).in
 	$(QUIET)echo ">>> Generate $(basename $<) from $<"
 	$(QUIET)sed -e "s|@TFTPD_PORT@|$(TFTPD_PORT)|g" \
 				-e "s|@TFTPD_ADDRESS@|$(TFTPD_ADDRESS)|g" \
 				-e "s|@SYSTEMD_FILENAME@|$(SYSTEMD_FILENAME)|g" \
+				$(if $(filter package,$(TFTPD_INSTALL_METHOD)),-e "s|^ListenDatagram=|ListenDatagram=\nListenDatagram=|") \
                 < $< > $(basename $<)
 
 conf.systemd1.show: $(SYSTEMD_SOCKET).in
 	@cat -b $(basename $<)
 
 install.systemd1: $(SYSTEMD_SOCKET).in
-	$(QUIET)$(SUDO) $(INSTALL_DATA) -o root -g root -b $(basename $<) $(SYSTEMD_PATH)/
+	$(QUIET)$(SUDO) $(INSTALL) -d -o root -g root -m 0755 $(dir $(SYSTEMD_SOCKET_TARGET))
+	$(QUIET)$(SUDO) $(INSTALL_DATA) -o root -g root -b $(basename $<) $(SYSTEMD_SOCKET_TARGET)
 
 install.systemd1.show:
-	$(QUIET)cat -b $(SYSTEMD_PATH)/$(SYSTEMD_SOCKET)
+	$(QUIET)cat -b $(SYSTEMD_SOCKET_TARGET)
 #	
 sd_status:
 	$(QUIET) systemctl status -l $(SYSTEMD_SOCKET) $(SYSTEMD_FILENAME)
@@ -84,8 +89,8 @@ sd_restart: sd_reload
 #
 # We ignore its error
 sd_clean:
-	$(if $(wildcard $(SYSTEMD_PATH)/$(SYSTEMD_FILENAME)), $(QUIET)$(SUDO) rm -f $(SYSTEMD_PATH)/$(SYSTEMD_FILENAME))
-	$(if $(wildcard $(SYSTEMD_PATH)/$(SYSTEMD_SOCKET)), $(QUIET)$(SUDO) rm -f $(SYSTEMD_PATH)/$(SYSTEMD_SOCKET))
+	$(if $(wildcard $(SYSTEMD_SERVICE_TARGET)), $(QUIET)$(SUDO) rm -f $(SYSTEMD_SERVICE_TARGET))
+	$(if $(wildcard $(SYSTEMD_SOCKET_TARGET)), $(QUIET)$(SUDO) rm -f $(SYSTEMD_SOCKET_TARGET))
 #
 #
 sd_enable:
