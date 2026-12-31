@@ -7,7 +7,7 @@ Canonical branch or ref: master
 Git upstream: origin/master
 Remote tracker: none
 
-Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. M19, the monitoring IOC in `ioc/`, and M23, its correction for a host that runs other IOCs, are Complete. The start on a production IOC host is on hold by decision of the owner on 2026-12-29 (2026-12-28 PST). M24, the network boot of virtual boards with U-Boot in `tests/uboot-board.bash`, is Complete. The next action is the acceptance of M25 in the Backlog, the support of Debian 13 and Rocky Linux 10.3; its plan is a draft. When the monitoring IOC is taken up again, it starts from a checkout at ad526c2 or later, by the steps of `docs/IOC_OPERATION.md`, which needs the host, the PV prefix, and the order of the owner; it also needs the address of that host in the client list and a probe file on the server. M22, the repeatable mutation series in `tests/mutations.bash`, is Complete. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M20 (role removal of firewall rules for sources not in the list) is Complete; M21 (role stop before removals, dry run, and version check) is Complete. The production host gets both at the next role run, which has to use a role checkout at 254a628 or later and first an update of the checkout on the host. The use of the role beside the roles of `ansible-provision` (D50) belongs to the session of that repository and is not started: it waits for decisions of the owner there, on how the role is fetched, on the use of modules, and on where it runs. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
+Next session entry point: `docs/milestone-dae25fe.md`, no assigned work is Ready: M6 waits for G1 and M15 waits for its condition. M19, the monitoring IOC in `ioc/`, and M23, its correction for a host that runs other IOCs, are Complete. The start on a production IOC host is on hold by decision of the owner on 2026-12-29 (2026-12-28 PST). M24, the network boot of virtual boards with U-Boot in `tests/uboot-board.bash`, is Complete. M25, the support of Debian 13 and Rocky Linux 10.3, is In progress: step 1 of its Implementation Plan, Rocky Linux 10.3, is done and passed T1 and the Rocky Linux part of T4, and the next action is step 2, the source installation on Debian 13. `tests/ioc.bash`, which stopped at a failed check in step 1, is corrected and passes; the Closure Evidence of M25 records it. When the monitoring IOC is taken up again, it starts from a checkout at ad526c2 or later, by the steps of `docs/IOC_OPERATION.md`, which needs the host, the PV prefix, and the order of the owner; it also needs the address of that host in the client list and a probe file on the server. M22, the repeatable mutation series in `tests/mutations.bash`, is Complete. M17 is Deferred. M4 (EPICS IOC monitoring design) is Complete. M20 (role removal of firewall rules for sources not in the list) is Complete; M21 (role stop before removals, dry run, and version check) is Complete. The production host gets both at the next role run, which has to use a role checkout at 254a628 or later and first an update of the checkout on the host. The use of the role beside the roles of `ansible-provision` (D50) belongs to the session of that repository and is not started: it waits for decisions of the owner there, on how the role is fetched, on the use of modules, and on where it runs. M13 (load test execution) and M18 (load test with uploads on) are Complete; what their runs left on the test server and the two client hosts of M13 is listed in the Closure Evidence of M13. The finished notice sent on 2026-12-22 (2026-12-21 PST) covers the server, one client host of M13, and the unlisted client machine of M16; it does not cover the second client host of M13, which still holds its load test files. The on state of the upload setting on a host with SELinux in enforcing mode is established by T2 and T3 of M18 (no AVC record). M16 (allowed sources for the production devices) is Complete: the service is installed and started on the production host with the site configuration of D45, and T1 passed. No real PSC or BLM has loaded a file from that host yet; device acceptance is M6. Three things wait for the device owners: a first boot of one PSC from that host, the answer whether the register dump is needed, and the BLM boot files, without which no BLM can boot from it, because its BLM directory is empty. M5, M9, M8, M10, M11, M12, M14, G2, and G3 are also Complete.
 
 This document separates implemented behavior, observed verification, and proposed work. The baseline is recorded in commits bb2111a, d91195c, and b582cc5. Container results do not establish production-host acceptance or concurrent-device capacity. The commit numbers in this document name commits of the history as rewritten on 2026-12-16. The number dae25fe in the file name and in the Origin lines is a name only; the commit it named now has the number 8a9fbc2.
 
@@ -43,6 +43,7 @@ This document separates implemented behavior, observed verification, and propose
 | M22 | Repeatable mutation series and test coverage reporting | Milestone | Complete | No | D54 | The 8 mutations of the container tests run from the repository with one command, a test that stops early names the checks it did not reach, and every test has a row that says when to run it. [Detail](#m22---repeatable-mutation-series-and-test-coverage-reporting). |
 | M23 | Monitoring IOC beside other IOCs and on a faulty start | Milestone | Complete | No | none | Every probe result reaches the PVs while another IOC runs on the same host and port, and a missing monitor file ends the IOC with an error. [Detail](#m23---monitoring-ioc-beside-other-iocs-and-on-a-faulty-start). |
 | M24 | Network boot of virtual boards with U-Boot under QEMU | Milestone | Complete | No | D55, D56 | Virtual Zynq boards with the public U-Boot boot from the service as the role installs it, store their uploads, update a virtual flash, and start from flash without the service. [Detail](#m24---network-boot-of-virtual-boards-with-u-boot-under-qemu). |
+| M25 | Debian 13 and Rocky Linux 10.3 support of the role and its tests | Milestone | In progress | No | D57, D58 | The role installs the service on Rocky Linux 8.10 and 10.3 and on Debian 13, from source or from the Debian package, and its tests and the boot test pass on each. [Detail](#m25---debian-13-and-rocky-linux-103-support-of-the-role-and-its-tests). |
 
 ### Decisions
 
@@ -104,6 +105,9 @@ This document separates implemented behavior, observed verification, and propose
 | D54 | The mutation series and the report of planned checks cover the container tests `role`, `role-network`, and `ioc`. The other scripts that use `tests/lib.bash` and the mutations of M16, which need a dedicated host or virtual machines, stay as they are. | 2026-12-28 |
 | D55 | The PSC boot test covers the script that updates the flash as well as the one that only reads, and it boots 8 units together. | 2026-12-30 |
 | D56 | The boot test uses the public U-Boot source and a boot script and flash layout of its own, built and run in Debian 13 containers, and no software or settings of the PSC or of another device. This replaces the use of the PSC U-Boot and its boot script in the first plan of M24. | 2026-12-30 |
+| D57 | On Debian 13 the role uses firewalld, as on Rocky Linux, and the support lands in steps, each with its tests: Rocky Linux 10.3, the source installation on Debian 13, then the package installation on Debian 13. | 2026-12-31 |
+| D58 | The role is verified on Rocky Linux 8.10 and 10.3 and on Debian 13. This replaces D12. | 2026-12-31 |
+| D59 | The monitoring design sets no time limit for the probe executor to end after an orderly stop of the IOC; it has to end. This replaces the one second of `docs/IOC_MONITORING.md`. | 2026-12-31 |
 
 ### Assignment History
 
@@ -111,6 +115,7 @@ This document separates implemented behavior, observed verification, and propose
 | --- | --- | --- | --- | --- |
 | M20 (Origin dae25fe / M20) | `docs/milestone-dae25fe.md`, Backlog, `master` | `docs/milestone-dae25fe.md`, Milestone, `master` | this synchronization commit | this synchronization commit |
 | M19 (Origin dae25fe / M19) | `docs/milestone-dae25fe.md`, Backlog, `master` | `docs/milestone-dae25fe.md`, Milestone, `master` | this synchronization commit | this synchronization commit |
+| M25 (Origin dae25fe / M25) | `docs/milestone-dae25fe.md`, Backlog, `master` | `docs/milestone-dae25fe.md`, Milestone, `master` | this synchronization commit | this synchronization commit |
 
 ### Milestone Details
 
@@ -1894,23 +1899,12 @@ Before the series the script was run once with 2 units, and it passed. The serie
 
 Limits. U-Boot started from its file and not from the flash, and the first stage loader of a board is not emulated. The boot script and the flash layout are the test's own, so the test does not show that the boot script of a real device works. No real device has booted from this test or from the production host.
 
-## Backlog
-
-### Work
-
-| ID | Work unit | Type | Status | Ready | Deps | Done when / Evidence |
-| --- | --- | --- | --- | --- | --- | --- |
-| M17 | Many-client U-Boot emulation as a load generator | Milestone | Deferred | No | none | A trial shows that U-Boot clients, each with its own source address, run in the hundreds on one host and fetch files with the U-Boot TFTP command. [Detail](#m17---many-client-u-boot-emulation-as-a-load-generator). |
-| M25 | Debian 13 and Rocky Linux 10.3 support of the role and its tests | Milestone | Not started | Yes | none | The role installs the service on Rocky Linux 8.10 and 10.3 and on Debian 13, from source or from the Debian package, and its tests and the boot test pass on each. [Detail](#m25---debian-13-and-rocky-linux-103-support-of-the-role-and-its-tests). |
-
-### Backlog Details
-
 #### M25 - Debian 13 and Rocky Linux 10.3 support of the role and its tests
 
 Origin: dae25fe / M25
 Identity History: none
 GitHub Issue: none
-Status: Not started
+Status: In progress
 
 ##### Summary
 
@@ -1933,7 +1927,7 @@ Out of scope: other distributions; a change of the atftp version of the distribu
 
 ##### Dependencies And Decisions
 
-No M or G dependency. D12 limits the role verification to Rocky Linux 8.10 and is replaced by the decision of this work.
+No M or G dependency. D58 replaces D12, which limited the role verification to Rocky Linux 8.10. The points of the plan are D57.
 
 Premise, observed on 2026-12-30 and 2026-12-31 in containers:
 
@@ -1944,9 +1938,9 @@ Premise, observed on 2026-12-30 and 2026-12-31 in containers:
 
 ##### Implementation Plan
 
-Plan Status: draft
-Plan Acceptance: none
-Implementation Authorization: none
+Plan Status: accepted
+Plan Acceptance: 2026-12-31 (2026-12-30 PST), owner acceptance in session, with both points for the owner (D57)
+Implementation Authorization: 2026-12-31 (2026-12-30 PST), owner authorization in session
 Superseded Plan Artifacts: none
 
 1. Separate the package and system steps of the role by distribution, and verify Rocky Linux 10.3. Closes with T1 and T4.
@@ -1955,7 +1949,7 @@ Superseded Plan Artifacts: none
 4. Let the container tests and the boot test take the platform as an argument. Closes with T1 to T4.
 5. Update the pages. Closes with a second-person pass.
 
-Points for the owner:
+Points decided by the owner (D57):
 
 - Firewall on Debian 13: firewalld, as on Rocky Linux, so that the role and its tests keep one form of rule.
 - Order: the three steps can land one after the other, each with its tests.
@@ -1975,14 +1969,28 @@ Size of the test: 4 checks. By the recorded run times on Rocky Linux 8.10, the t
 
 | Label | Observed At | Environment | Result | Evidence |
 | --- | --- | --- | --- | --- |
-| T1 | Not run | Containers on this host | Pending | none |
+| T1 | 2026-12-31T05:14Z (2026-12-30 21:14 PST) to 05:49Z (21:49 PST) | Rocky 8.10 and 10.3 containers on a Debian 13 host | Pass | `tests/role.bash` 125 of 125 and `tests/role-network.bash` 30 of 30 checks on each platform, with the role separated by distribution family. Logs: `role-10.3-d.log`, `role-8.10-d.log`, `role-network-10.3-d.log`, `role-network-8.10-d.log`. |
 | T2 | Not run | Containers on this host | Pending | none |
 | T3 | Not run | Containers on this host | Pending | none |
-| T4 | Not run | Containers on this host | Pending | none |
+| T4 | 2026-12-31T05:49Z (2026-12-30 21:49 PST) to 05:56Z (21:56 PST) | Rocky 8.10 and 10.3 containers on a Debian 13 host | Pending | `tests/uboot-board.bash` 79 of 79 checks on each Rocky Linux platform; the two Debian 13 forms have not run. Logs: `uboot-board-10.3-d.log`, `uboot-board-8.10-d.log`. |
 
 ##### Closure Evidence
 
-- none
+This work is not closed. Step 1 is done: the package tasks, the package list, and the names of the distribution TFTP units of the role are separated by distribution family, and with that role T1 and the Rocky Linux part of T4 passed on Rocky Linux 8.10 and 10.3. Rocky Linux 10.3 needed no change of the role. The role gathers the minimum facts when a play does not: from 2026-12-31T05:12Z (2026-12-30 21:12 PST) a play with `gather_facts: false` installed the service on a Rocky Linux 8.10 container (`nofacts-8.10.log`). `tests/ioc.bash`, which uses the same role and test image, did not pass in the runs from 2026-12-31T06:07Z (2026-12-30 22:07 PST, `ioc-8.10.log`) and 06:37Z (22:37 PST): in each, 121 of 122 checks passed and `no executor runs after the start without the monitor directory` failed; one run between them passed all 129. The process list of the second failure shows that the check caught the executor of the IOC stopped before it, which was waiting for a `caput`: the test gave the stop a fixed 3 s and did not wait for the executor to end. This was a defect of the test, not of the role or of the faulty start. D59 removed the time limit for the executor to end after an orderly stop of the IOC. `docs/IOC_MONITORING.md` sets none, and `tests/ioc.bash` waits for that end after each stop, for at most 60 s. With these changes `tests/ioc.bash` passed 133 of 133 checks from 2026-12-31T06:50Z (2026-12-30 22:50 PST), and a copy with a process that does not end failed at `T6 the executor ends after a stop between two probes`. No file of `ioc/` is changed. The logs of the runs after the first failure are in `work/m25-evidence/ioc-cause/`. Debian 13 is not started. The logs are kept under `work/m25-evidence/step1/`: the files named here and in T1 and T4, and `t1-t4-rerun.log`, which records the start and end times of the T1 and T4 runs. The other logs there are from earlier runs of step 1.
+
+Step 1 is in commit dacdb9a, and the change of `tests/ioc.bash` and of `docs/IOC_MONITORING.md` in commit 6e61c22. Observed 2026-12-31T08:59:14Z (2026-12-31 00:59 PST) after `git fetch`: `origin/master` is 6e61c22, and the Rocky8.10, Rocky10.3, and Operator manual workflows of 6e61c22 succeeded.
+
+With the changed `tests/ioc.bash`, each of the five rows of `tests/mutations.bash` that run it failed at its expected check, from 2026-12-31T07:34Z (2026-12-30 23:34 PST) to 07:59Z (23:59 PST). The other rows were not run after the change of the role and the test scripts; the whole series runs once after the last step.
+
+## Backlog
+
+### Work
+
+| ID | Work unit | Type | Status | Ready | Deps | Done when / Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| M17 | Many-client U-Boot emulation as a load generator | Milestone | Deferred | No | none | A trial shows that U-Boot clients, each with its own source address, run in the hundreds on one host and fetch files with the U-Boot TFTP command. [Detail](#m17---many-client-u-boot-emulation-as-a-load-generator). |
+
+### Backlog Details
 
 #### M17 - Many-client U-Boot emulation as a load generator
 
