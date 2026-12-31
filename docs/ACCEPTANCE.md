@@ -4,7 +4,7 @@ Establish that an installed download-only service operates on its intended host 
 
 ## Prerequisites
 
-- A completed [installation](INSTALL.md) on Rocky Linux 8.10 or 10.2.
+- A completed [installation](INSTALL.md) on Rocky Linux 8.10 or 10.3.
 - Sudo access on the server, an approved interruption window, and an actual network client.
 - Server commands run from the retained repository root with installed site settings; client commands run from the client's test checkout root.
 - Approved firewall rules for the complete TFTP exchange and applicable SELinux policy and file contexts.

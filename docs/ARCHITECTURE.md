@@ -2,7 +2,7 @@
 
 ## Service and transfer model
 
-Advanced TFTP 0.8.1 serves files from a root-managed directory on Rocky Linux 8.10 and 10.2. systemd supplies the UDP socket and service identity. By default the service's read-only filesystem view prohibits uploads. The `TFTPD_UPLOAD` setting permits them into one directory.
+Advanced TFTP 0.8.1 serves files from a root-managed directory on Rocky Linux 8.10 and 10.3. systemd supplies the UDP socket and service identity. By default the service's read-only filesystem view prohibits uploads. The `TFTPD_UPLOAD` setting permits them into one directory.
 
 ## Source and provisioning flow
 
@@ -43,11 +43,11 @@ Programs and configuration remain root-owned. Installation creates the service i
 
 ## Supported operating systems
 
-| Concern | Rocky 8.10 | Rocky 10.2 |
+| Concern | Rocky 8.10 | Rocky 10.3 |
 | --- | --- | --- |
 | Package installation | dnf | dnf |
 | Service manager | systemd | systemd |
-| Continuous integration (CI) base image | rockylinux/rockylinux:8.10 | rockylinux/rockylinux:10.2 |
+| Continuous integration (CI) base image | rockylinux/rockylinux:8.10 | rockylinux/rockylinux:10.3 |
 
 ## Configuration and template inputs
 

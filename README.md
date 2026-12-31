@@ -1,9 +1,9 @@
 # atftp-env
 
 [![Rocky8.10](https://github.com/jeonghanlee/atftp-env/actions/workflows/rocky8.yml/badge.svg)](https://github.com/jeonghanlee/atftp-env/actions/workflows/rocky8.yml)
-[![Rocky10.2](https://github.com/jeonghanlee/atftp-env/actions/workflows/rocky10.yml/badge.svg)](https://github.com/jeonghanlee/atftp-env/actions/workflows/rocky10.yml)
+[![Rocky10.3](https://github.com/jeonghanlee/atftp-env/actions/workflows/rocky10.yml/badge.svg)](https://github.com/jeonghanlee/atftp-env/actions/workflows/rocky10.yml)
 
-Build and service configuration for Advanced Trivial File Transfer Protocol (TFTP) 0.8.1 on Rocky Linux 8.10 and 10.2. The service provides downloads only. On Debian variants, use the distribution's atftp package.
+Build and service configuration for Advanced Trivial File Transfer Protocol (TFTP) 0.8.1 on Rocky Linux 8.10 and 10.3. The service provides downloads only. On Debian variants, use the distribution's atftp package.
 
 ## Installation and operating sequence
 

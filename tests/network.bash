@@ -8,8 +8,8 @@ umask 077
 readonly COMMAND_TIMEOUT=300 READY_TIMEOUT=30 IDLE_TIMEOUT=15
 declare WORKSPACE='' NETWORK='' PREFIX=''
 declare -a CONTAINERS=()
-declare -a IMAGES=(atftp-peer:8.10 atftp-peer:10.2)
-declare -a VERSIONS=(8.10 10.2)
+declare -a IMAGES=(atftp-peer:8.10 atftp-peer:10.3)
+declare -a VERSIONS=(8.10 10.3)
 
 function run {
     printf 'Command:' | tee -a "$WORKSPACE/commands.log"

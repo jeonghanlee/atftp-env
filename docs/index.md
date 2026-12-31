@@ -1,6 +1,6 @@
 # TFTP operator manual
 
-This manual covers Advanced TFTP 0.8.1 on Rocky Linux 8.10 and 10.2, from installation to removal. Start with the workflow below and use the reference pages for configuration details.
+This manual covers Advanced TFTP 0.8.1 on Rocky Linux 8.10 and 10.3, from installation to removal. Start with the workflow below and use the reference pages for configuration details.
 
 The intended reader administers Linux services. The installation and acceptance procedures provide the initial workflow; a separate tutorial would repeat those procedures.
 

@@ -1,6 +1,6 @@
 # Install the TFTP service
 
-Prepare a download-only Advanced TFTP service on Rocky Linux 8.10 or 10.2.
+Prepare a download-only Advanced TFTP service on Rocky Linux 8.10 or 10.3.
 Run commands from the `atftp-env` repository root as the checkout owner. Make recipes use sudo internally.
 
 ## Prerequisites

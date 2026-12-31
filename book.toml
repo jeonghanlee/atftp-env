@@ -1,6 +1,6 @@
 [book]
 title = "TFTP operator manual"
-description = "Install, verify, and operate atftp on Rocky Linux 8.10 and 10.2."
+description = "Install, verify, and operate atftp on Rocky Linux 8.10 and 10.3."
 language = "en"
 src = "docs"
 

@@ -1,5 +1,5 @@
 ---
-name: Rocky10.2
+name: Rocky10.3
 
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build and install
-        run: docker build --file .github/ci/Dockerfile --build-arg ROCKY_VERSION=10.2 --tag atftp-ci .
+        run: docker build --file .github/ci/Dockerfile --build-arg ROCKY_VERSION=10.3 --tag atftp-ci .
       - name: Start systemd
         run: >-
           docker run --detach --privileged --cgroupns=private

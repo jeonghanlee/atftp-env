@@ -96,7 +96,7 @@ From the repository root, execute the peer verification:
 bash tests/network.bash
 ```
 
-The script builds the current checkout with `.github/ci/Dockerfile` for Rocky 8.10 and 10.2. It uses a dedicated Docker network and tests both transfer directions with the shipped fixture.
+The script builds the current checkout with `.github/ci/Dockerfile` for Rocky 8.10 and 10.3. It uses a dedicated Docker network and tests both transfer directions with the shipped fixture.
 
 The checks cover exact downloaded bytes, rejected new-file and overwrite PUT requests, unchanged server files, idle exit and socket reactivation, stopped-server failure, start/restart recovery, and socket activation after container restart.
 
@@ -106,7 +106,7 @@ Verification requires exit status zero and the final output:
 PASS: two-container TFTP network lifecycle
 ```
 
-The script prints its evidence directory, `/tmp/atftp-network.<run_id>`. It retains `commands.log`, container logs named by container ID, and `cleanup.log` on success or failure. Cleanup removes the containers and network created by that run. Images `atftp-peer:8.10` and `atftp-peer:10.2` remain; subsequent runs rebuild these tags.
+The script prints its evidence directory, `/tmp/atftp-network.<run_id>`. It retains `commands.log`, container logs named by container ID, and `cleanup.log` on success or failure. Cleanup removes the containers and network created by that run. Images `atftp-peer:8.10` and `atftp-peer:10.3` remain; subsequent runs rebuild these tags.
 
 Container restart checks do not establish OS reboot behavior. This procedure does not exercise production firewall rules, SELinux policy, physical devices, or concurrent-load capacity.
 
@@ -136,6 +136,6 @@ The first stage loader of a real board is not emulated; U-Boot starts from its f
 
 Retain OS version, source tag, site settings, endpoint, client location, output, and exit status for acceptance. Every mandatory check must pass; a missing prerequisite or an unexecuted check cannot count as success.
 
-CI runs real systemd in disposable Rocky 8.10 and 10.2 containers. Those results cover installed state and local lifecycle behavior. They do not verify a deployment host's firewall, SELinux policy, OS reboot, external client network, or device firmware-loading behavior.
+CI runs real systemd in disposable Rocky 8.10 and 10.3 containers. Those results cover installed state and local lifecycle behavior. They do not verify a deployment host's firewall, SELinux policy, OS reboot, external client network, or device firmware-loading behavior.
 
 The isolated suites print assertion totals and retain their temporary workspace on failure. Set `KEEP_WORKSPACE=1` to retain it after success. `role.bash`, `role-network.bash`, `ioc.bash`, and `uboot-board.bash` also print the planned checks: after an early stop, each `[NOT COMPLETED]` line names a check that the run interrupted or did not reach. The client check removes its temporary download on exit.
