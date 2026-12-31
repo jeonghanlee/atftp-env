@@ -1,7 +1,7 @@
 #!/bin/bash -p
 
 # Verifies the firewalld rules created by the Ansible role with real TFTP clients.
-# One Rocky Linux server container per port is attached to two Docker networks; a client container
+# One server container per port, of the platform of ATFTP_PLATFORM, is attached to two Docker networks; a client container
 # sits on each network. Only the first network is listed in TFTPD_CLIENT_NETWORKS, except in T4, which
 # lists both and then removes the second one.
 # Requires docker, ansible-playbook, and the community.docker collection on this host.

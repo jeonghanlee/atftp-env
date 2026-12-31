@@ -1,0 +1,16 @@
+FROM debian:13-slim
+
+# The counterpart of Dockerfile for Debian 13: real systemd, the interpreter that Ansible
+# needs on the target, and an active firewalld, which the role requires. Two units are
+# masked, because a container would start as degraded with them: the login prompt, on the
+# terminal that containers share with the host, and the module loader, which has no modules
+# to load. The service and its build packages are installed by the role under test.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends systemd systemd-sysv python3 firewalld \
+    && systemctl enable firewalld \
+    && systemctl mask getty@tty1.service systemd-modules-load.service \
+    && ln -s /usr/bin/python3 /usr/local/bin/ansible-python \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV container=docker
+CMD ["/sbin/init"]

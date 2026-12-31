@@ -12,7 +12,7 @@ Select checks for installed configuration, real service behavior, and client-net
 | `tests/client.bash` | Exact bytes from a published file through the installed client | Server or actual network client, ordinary user | Temporary client download; the request can activate an idle server |
 | `bash tests/network.bash` | Peer downloads, PUT rejection, idle activation, stop/start/restart, and container restart | Docker host with privileged-container support | Builds two images; creates and removes two containers and one network; retains images and logs |
 | `bash tests/ioc.bash` | The monitoring IOC against the service: every result, the alarms, the stale state, stop, kill, and restart of the IOC, another IOC on the same host, refused writes, refused settings, and missing files | Docker host with privileged-container support and Ansible | Builds one image and downloads one; creates and removes two containers and one network; retains images |
-| `bash tests/role.bash` | The Ansible role: installation, settings and refused settings, the firewall rules, the second run, the dry run, the version check, and the upload directory | Docker host with privileged-container support and Ansible | Builds one image; creates and removes five containers; retains the image |
+| `bash tests/role.bash` | The Ansible role: installation, settings and refused settings, the firewall rules, the second run, the dry run, the version check, and the upload directory | Docker host with privileged-container support and Ansible | Builds one image; creates and removes five containers, on Debian 13 six; retains the image |
 | `bash tests/role-network.bash` | The firewall rules of the role with real clients: downloads from a listed network, refusal of an unlisted and of a removed network, and the stop before an unnamed removal | Docker host with privileged-container support and Ansible | Builds one image; creates and removes four containers and two networks; retains the image |
 | `tests/mutations.bash` | That `role.bash`, `role-network.bash`, `ioc.bash`, and `uboot-board.bash` can fail: each of 13 changes to a copy of the code fails at its expected check | The same host as those four scripts, with Perl | Runs the four scripts and then each change; keeps the copies and logs in `work/tmp/atftp-mutations.<series_id>` |
 | `tests/host.bash` | The Ansible role under SELinux and firewalld with real clients, across a reboot | Two or three dedicated Rocky Linux 8.10 virtual machines, over SSH | Installs the service, replaces the firewall rules of the service in the zone, and reboots the server |
@@ -27,7 +27,7 @@ The client check sends only a download request and does not change server files.
 
 ## When to run each check
 
-Continuous integration (CI) runs `tests/service.bash` and `tests/installation.bash` on both Rocky Linux releases for each pull request and for each push to `master`, except a push that changes only Markdown files in the repository root. The table names the changes that call for each check. The role is verified on Rocky Linux 8.10 and 10.3, so run `role.bash`, `role-network.bash`, and `uboot-board.bash` once for each of the two platforms, as [Select the server platform](#select-the-server-platform) shows. Run by hand every check that CI does not run:
+Continuous integration (CI) runs `tests/service.bash` and `tests/installation.bash` on both Rocky Linux releases for each pull request and for each push to `master`, except a push that changes only Markdown files in the repository root. The table names the changes that call for each check. The role is verified on Rocky Linux 8.10 and 10.3 and, installing from source, on Debian 13, so run `role.bash`, `role-network.bash`, and `uboot-board.bash` once for each of the three platforms, as [Select the server platform](#select-the-server-platform) shows. Run by hand every check that CI does not run:
 
 | Check | Run after |
 | --- | --- |
@@ -52,7 +52,7 @@ A row of `tests/mutations.bash` replaces text of the code under test. When that 
 
 ## Select the server platform
 
-`tests/role.bash`, `tests/role-network.bash`, and `tests/uboot-board.bash` run the server on Rocky Linux 8.10. To run it on Rocky Linux 10.3, set `ATFTP_PLATFORM`:
+`tests/role.bash`, `tests/role-network.bash`, and `tests/uboot-board.bash` run the server on Rocky Linux 8.10. To run it on Rocky Linux 10.3 or Debian 13, set `ATFTP_PLATFORM` to `rocky-10.3` or `debian-13`:
 
 ```bash
 ATFTP_PLATFORM=rocky-10.3 bash tests/role.bash

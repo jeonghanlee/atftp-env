@@ -29,6 +29,25 @@
     fail_msg: "The distribution unit {{ atftp_distribution_units[item] }} is active or enabled; stop and disable it before installing atftpd."
   loop: "{{ range(atftp_distribution_units | length) | list }}"
 
+- name: Read the state of the distribution packages that ship units of this service
+  ansible.builtin.command:
+    argv: "{{ atftp_package_query + [item] }}"
+  loop: "{{ atftp_conflicting_packages }}"
+  register: atftp_conflicting
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Refuse a distribution package that ships units of this service
+  ansible.builtin.assert:
+    that:
+      - item.stdout | trim in ['', 'not-installed', 'config-files']
+    quiet: true
+    fail_msg: "The package {{ item.item }} is installed and ships units of the same names; remove it before installing atftpd from source."
+  loop: "{{ atftp_conflicting.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
 - name: Find the xinetd TFTP definition
   ansible.builtin.stat:
     path: /etc/xinetd.d/tftp

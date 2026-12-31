@@ -1,0 +1,31 @@
+---
+# The Debian family.
+# The build and service packages of the installation procedure.
+atftp_family_packages:
+  - git
+  - ca-certificates
+  - make
+  - sudo
+  - tree
+  - debianutils
+  - autoconf
+  - automake
+  - gcc
+  - g++
+  - libc6-dev
+  - libtool
+  - flex
+  - binutils
+  - systemd
+  - bash
+  - coreutils
+  - gawk
+  - diffutils
+# The units of the TFTP server that the distribution ships.
+atftp_distribution_units:
+  - tftpd-hpa.service
+# The distribution packages that ship units of the names of this service, and the
+# command that prints the state of one package.
+atftp_conflicting_packages:
+  - atftpd
+atftp_package_query: [dpkg-query, -W, "-f=${db:Status-Status}"]

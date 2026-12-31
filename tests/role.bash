@@ -1,6 +1,6 @@
 #!/bin/bash -p
 
-# Runs the Ansible role against Rocky Linux containers with real systemd.
+# Runs the Ansible role against containers of the platform of ATFTP_PLATFORM with real systemd.
 # Requires docker, ansible-playbook, and the community.docker collection on this host.
 
 set -euo pipefail
@@ -9,6 +9,14 @@ unset BASH_ENV ENV
 # shellcheck source=tests/lib.bash
 source "${BASH_SOURCE[0]%/*}/lib.bash"
 
+# The commands and texts that differ between the distribution families.
+if [[ $PLATFORM == debian-* ]]; then
+    readonly LIST_PACKAGES='dpkg-query -W | sort' OTHER_UNIT=tftpd-hpa.service PLANNED_PACKAGE='^ +"autoconf",?$'
+    readonly -a OTHER_INSTALL=(bash -c 'apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y tftpd-hpa')
+else
+    readonly LIST_PACKAGES='rpm -qa | sort' OTHER_UNIT=tftp.socket PLANNED_PACKAGE='^ +".* autoconf '
+    readonly -a OTHER_INSTALL=(dnf install -y tftp-server)
+fi
 readonly PLAY_TIMEOUT=1800
 readonly READY_TIMEOUT=60
 readonly NETWORKS='["192.0.2.0/24","198.51.100.0/24"]'
@@ -80,7 +88,7 @@ function dry_run {
 # Prints what a role run can change: packages, accounts, units, files, and the firewall. Ansible keeps
 # its own temporary files under /root/.ansible, and the package manager its cache under /var.
 function snapshot {
-    docker exec "$1" bash -c 'rpm -qa | sort; sha256sum /etc/passwd /etc/group
+    docker exec "$1" bash -c "$LIST_PACKAGES"'; sha256sum /etc/passwd /etc/group
         ls -lR --time-style=full-iso /srv /opt /etc/systemd/system /etc/firewalld 2>/dev/null
         firewall-cmd --permanent --zone=public --list-all; firewall-cmd --zone=public --list-all; systemctl is-active atftpd.socket || true'
 }
@@ -98,7 +106,7 @@ function changed_rule_tasks {
 }
 
 function main {
-    local c1=atftp-role-t1 c2=atftp-role-t2 c3=atftp-role-t3 c4=atftp-role-t4 c5=atftp-role-t5
+    local c1=atftp-role-t1 c2=atftp-role-t2 c3=atftp-role-t3 c4=atftp-role-t4 c5=atftp-role-t5 c6=atftp-role-t6
     local before after rules extra setting value listed commit advice
     plan_checks \
         'installation with valid settings' \
@@ -114,6 +122,7 @@ function main {
         'zone that opens the service in another way' \
         'upload directory below the root' \
         'upload directory inside a device directory'
+    if [[ $PLATFORM == debian-* ]]; then PLANNED_CHECKS+=('distribution atftpd package'); fi
     require 'docker is available' command -v docker
     require 'ansible-playbook is available' command -v ansible-playbook
     WORKSPACE=$(mktemp -d "$TEST_ROOT/work/tmp/atftp-role.XXXXXX")
@@ -245,15 +254,27 @@ function main {
 
     # T2: a distribution TFTP socket stops the role before any change.
     start_container "$c3"
-    run docker exec "$c3" dnf install -y tftp-server
-    run docker exec "$c3" systemctl enable tftp.socket
+    run docker exec "$c3" "${OTHER_INSTALL[@]}"
+    run docker exec "$c3" systemctl enable "$OTHER_UNIT"
     play "$c3" "$extra"
     require 'T2 run fails' test "$PLAY_STATUS" -ne 0
-    require 'T2 message names tftp.socket' grep -q 'tftp.socket is active or enabled' <<< "$PLAY_OUTPUT"
+    require "T2 message names $OTHER_UNIT" grep -q "$OTHER_UNIT is active or enabled" <<< "$PLAY_OUTPUT"
     require 'T2 no atftpd socket unit' bash -c '! docker exec "$1" systemctl cat atftpd.socket >/dev/null 2>&1' _ "$c3"
     require 'T2 no checkout' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c3"
     require 'T2 no firewalld rule' test -z "$(inside "$c3" firewall-cmd --zone=public --list-rich-rules)"
     complete_check 'distribution TFTP socket'
+
+    # On Debian the distribution package of the same unit names stops the role before any change.
+    if [[ $PLATFORM == debian-* ]]; then
+        start_container "$c6"
+        run docker exec "$c6" bash -c 'apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y atftpd'
+        play "$c6" "$extra"
+        require 'run with the atftpd package fails' test "$PLAY_STATUS" -ne 0
+        require 'message names the atftpd package' grep -q 'The package atftpd is installed' <<< "$PLAY_OUTPUT"
+        require 'no checkout with the atftpd package' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c6"
+        require 'no firewalld rule with the atftpd package' test -z "$(inside "$c6" firewall-cmd --zone=public --list-rich-rules)"
+        complete_check 'distribution atftpd package'
+    fi
 
     # T3: invalid inputs stop the role before any change and name the setting.
     start_container "$c4"
@@ -295,7 +316,7 @@ function main {
     before=$(snapshot "$c4")
     dry_run "$c4" "$extra"
     require 'T8 dry run on a new host exits zero' test "$PLAY_STATUS" -eq 0
-    require 'T8 dry run lists the packages to install' grep -qE '^ +".* autoconf ' <<< "$PLAY_OUTPUT"
+    require 'T8 dry run lists the packages to install' grep -qE "$PLANNED_PACKAGE" <<< "$PLAY_OUTPUT"
     require 'T8 dry run names the steps that it leaves out' grep -qF 'then build and install the programs' <<< "$PLAY_OUTPUT"
     require 'T8 dry run changes nothing on a new host' test "$(snapshot "$c4")" = "$before"
     play "$c4" "${extra%\}}"',"TFTPD_CLIENT_NETWORKS_REMOVED":["192.0.2.0/24"]}'

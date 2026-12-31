@@ -24,3 +24,5 @@ atftp_family_packages:
 atftp_distribution_units:
   - tftp.socket
   - tftp.service
+# No distribution package is refused.
+atftp_conflicting_packages: []
