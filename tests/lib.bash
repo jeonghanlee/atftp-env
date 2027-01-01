@@ -20,12 +20,20 @@ readonly PLATFORM=${ATFTP_PLATFORM:-rocky-8.10}
 case $PLATFORM in
     rocky-8.10) ROLE_BUILD_ARGS=(--build-arg ROCKY_VERSION=8.10 --build-arg PYTHON=python3.9) ;;
     rocky-10.3) ROLE_BUILD_ARGS=(--build-arg ROCKY_VERSION=10.3 --build-arg PYTHON=python3) ;;
-    debian-13) ROLE_BUILD_ARGS=(--file "$TEST_ROOT/tests/role/Dockerfile.debian") ;;
-    *) printf '[ABORT] Unknown ATFTP_PLATFORM %s; use rocky-8.10, rocky-10.3, or debian-13\n' "$PLATFORM" >&2; exit 1 ;;
+    debian-13 | debian-13-package) ROLE_BUILD_ARGS=(--file "$TEST_ROOT/tests/role/Dockerfile.debian") ;;
+    *) printf '[ABORT] Unknown ATFTP_PLATFORM %s; use rocky-8.10, rocky-10.3, debian-13, or debian-13-package\n' "$PLATFORM" >&2; exit 1 ;;
 esac
-# The sourced test scripts use this image and these arguments.
+# The package platform installs the distribution package instead of building the source, on
+# the image of the source platform of the same release.
+INSTALL_METHOD=source
+if [[ $PLATFORM == *-package ]]; then INSTALL_METHOD=package; fi
+release=${PLATFORM#*-}
+# The sourced test scripts use this image, these arguments, and these role variables.
 # shellcheck disable=SC2034
-readonly ROLE_IMAGE="atftp-role-base:${PLATFORM#*-}"
+readonly INSTALL_METHOD ROLE_IMAGE="atftp-role-base:${release%-package}"
+# shellcheck disable=SC2034
+readonly ROLE_VARS="{\"atftp_install_method\":\"$INSTALL_METHOD\"}"
+unset release
 # shellcheck disable=SC2034
 readonly -a ROLE_BUILD_ARGS
 

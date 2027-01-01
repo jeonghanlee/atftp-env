@@ -17,6 +17,16 @@ else
     readonly LIST_PACKAGES='rpm -qa | sort' OTHER_UNIT=tftp.socket PLANNED_PACKAGE='^ +".* autoconf '
     readonly -a OTHER_INSTALL=(dnf install -y tftp-server)
 fi
+# The paths and texts that differ between the installation methods.
+if [[ $INSTALL_METHOD == package ]]; then
+    readonly CLIENT=/usr/bin/atftp UNIT_FILE=/etc/systemd/system/atftpd.service.d/10-atftp-env.conf
+    readonly PLANNED_STEPS='then install the configuration and the unit drop-ins'
+    readonly PLANNED_METHOD_PACKAGE='^ +"atftpd",?$'
+else
+    readonly CLIENT=/opt/atftp/bin/atftp UNIT_FILE=/etc/systemd/system/atftpd.service
+    readonly PLANNED_STEPS='then build and install the programs'
+    readonly PLANNED_METHOD_PACKAGE=$PLANNED_PACKAGE
+fi
 readonly PLAY_TIMEOUT=1800
 readonly READY_TIMEOUT=60
 readonly NETWORKS='["192.0.2.0/24","198.51.100.0/24"]'
@@ -71,7 +81,7 @@ function play {
     shift 2
     PLAY_STATUS=0
     PLAY_OUTPUT=$(cd -- "$TEST_ROOT/tests/role" && ANSIBLE_CONFIG=ansible.cfg timeout "$PLAY_TIMEOUT" \
-        ansible-playbook playbook.yml -i "$name," -c community.docker.docker -e "$extra" "$@" 2>&1) || PLAY_STATUS=$?
+        ansible-playbook playbook.yml -i "$name," -c community.docker.docker -e "$ROLE_VARS" -e "$extra" "$@" 2>&1) || PLAY_STATUS=$?
     printf '%s\n' "$PLAY_OUTPUT" >> "$WORKSPACE/play.log"
 }
 
@@ -122,7 +132,8 @@ function main {
         'zone that opens the service in another way' \
         'upload directory below the root' \
         'upload directory inside a device directory'
-    if [[ $PLATFORM == debian-* ]]; then PLANNED_CHECKS+=('distribution atftpd package'); fi
+    if [[ $PLATFORM == debian-13 ]]; then PLANNED_CHECKS+=('distribution atftpd package'); fi
+    if [[ $INSTALL_METHOD == package ]]; then PLANNED_CHECKS+=('source installation present' 'rerun on an active socket'); fi
     require 'docker is available' command -v docker
     require 'ansible-playbook is available' command -v ansible-playbook
     WORKSPACE=$(mktemp -d "$TEST_ROOT/work/tmp/atftp-role.XXXXXX")
@@ -265,7 +276,7 @@ function main {
     complete_check 'distribution TFTP socket'
 
     # On Debian the distribution package of the same unit names stops the role before any change.
-    if [[ $PLATFORM == debian-* ]]; then
+    if [[ $PLATFORM == debian-13 ]]; then
         start_container "$c6"
         run docker exec "$c6" bash -c 'apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y atftpd'
         play "$c6" "$extra"
@@ -274,6 +285,18 @@ function main {
         require 'no checkout with the atftpd package' bash -c '! docker exec "$1" test -e /opt/src/atftp-env' _ "$c6"
         require 'no firewalld rule with the atftpd package' test -z "$(inside "$c6" firewall-cmd --zone=public --list-rich-rules)"
         complete_check 'distribution atftpd package'
+    fi
+
+    # The package method refuses a host with a source installation, which the role makes first.
+    if [[ $INSTALL_METHOD == package ]]; then
+        start_container "$c6"
+        play "$c6" "${extra%\}}"',"atftp_install_method":"source"}'
+        require 'source installation before the package method exits zero' test "$PLAY_STATUS" -eq 0
+        play "$c6" "$extra"
+        require 'package method on a source installation fails' test "$PLAY_STATUS" -ne 0
+        require 'message names the source installation' grep -q 'A source installation is present' <<< "$PLAY_OUTPUT"
+        require 'no package after the refused run' bash -c '! docker exec "$1" test -e /usr/sbin/in.tftpd' _ "$c6"
+        complete_check 'source installation present'
     fi
 
     # T3: invalid inputs stop the role before any change and name the setting.
@@ -299,6 +322,9 @@ function main {
         require "T3 TFTPD_VERBOSE=$value fails" test "$PLAY_STATUS" -ne 0
         require 'T3 message names TFTPD_VERBOSE' grep -q 'TFTPD_VERBOSE must be an integer from 0 to 7' <<< "$PLAY_OUTPUT"
     done
+    play "$c4" "${extra%\}}"',"atftp_install_method":"archive"}'
+    require 'unknown installation method fails' test "$PLAY_STATUS" -ne 0
+    require 'message names atftp_install_method' grep -q 'atftp_install_method must be source, or package' <<< "$PLAY_OUTPUT"
     play "$c4" "${extra%\}}"',"TFTPD_UPLOAD":2}'
     require 'upload switch other than 0 or 1 fails' test "$PLAY_STATUS" -ne 0
     require 'message names TFTPD_UPLOAD' grep -q 'TFTPD_UPLOAD must be 0 or 1' <<< "$PLAY_OUTPUT"
@@ -316,8 +342,8 @@ function main {
     before=$(snapshot "$c4")
     dry_run "$c4" "$extra"
     require 'T8 dry run on a new host exits zero' test "$PLAY_STATUS" -eq 0
-    require 'T8 dry run lists the packages to install' grep -qE "$PLANNED_PACKAGE" <<< "$PLAY_OUTPUT"
-    require 'T8 dry run names the steps that it leaves out' grep -qF 'then build and install the programs' <<< "$PLAY_OUTPUT"
+    require 'T8 dry run lists the packages to install' grep -qE "$PLANNED_METHOD_PACKAGE" <<< "$PLAY_OUTPUT"
+    require 'T8 dry run names the steps that it leaves out' grep -qF "$PLANNED_STEPS" <<< "$PLAY_OUTPUT"
     require 'T8 dry run changes nothing on a new host' test "$(snapshot "$c4")" = "$before"
     play "$c4" "${extra%\}}"',"TFTPD_CLIENT_NETWORKS_REMOVED":["192.0.2.0/24"]}'
     require 'T8 network in both lists fails' test "$PLAY_STATUS" -ne 0
@@ -344,11 +370,12 @@ function main {
     play "$c5" "${extra%\}}"',"TFTPD_UPLOAD":1,"TFTPD_UPLOAD_DIR":"'"$UPLOAD_NAME"'"}'
     require 'run with uploads on exits zero' test "$PLAY_STATUS" -eq 0
     require 'unit permits writes to the configured upload directory' \
-        inside "$c5" grep -qx "ReadWritePaths=/srv/tftp/$UPLOAD_NAME" /etc/systemd/system/atftpd.service
+        inside "$c5" grep -qx "ReadWritePaths=/srv/tftp/$UPLOAD_NAME" "$UNIT_FILE"
     require 'upload directory is atftp:atftp 0755' \
         test "$(inside "$c5" stat -c '%U:%G %a' "/srv/tftp/$UPLOAD_NAME")" = 'atftp:atftp 755'
     run docker exec "$c5" systemctl start atftpd.socket
-    run docker exec "$c5" /opt/atftp/bin/atftp --tftp-timeout 2 --put --remote-file "$UPLOAD_NAME/probe" \
+    if [[ $INSTALL_METHOD == package ]]; then run docker exec "$c5" apt-get install -y atftp; fi
+    run docker exec "$c5" "$CLIENT" --tftp-timeout 2 --put --remote-file "$UPLOAD_NAME/probe" \
         --local-file /opt/atftp/atftpd.conf 127.0.0.1 69
     require 'upload to the configured directory is stored whole' \
         inside "$c5" cmp -s /opt/atftp/atftpd.conf "/srv/tftp/$UPLOAD_NAME/probe"
@@ -359,17 +386,25 @@ function main {
     play "$c5" "${extra%\}}"',"TFTPD_UPLOAD":1,"TFTPD_UPLOAD_DIR":"device1/'"$UPLOAD_NAME"'"}'
     require 'rerun with an upload directory inside device1 exits zero' test "$PLAY_STATUS" -eq 0
     require 'unit permits writes to the directory inside device1' \
-        inside "$c5" grep -qx "ReadWritePaths=/srv/tftp/device1/$UPLOAD_NAME" /etc/systemd/system/atftpd.service
+        inside "$c5" grep -qx "ReadWritePaths=/srv/tftp/device1/$UPLOAD_NAME" "$UNIT_FILE"
     require 'device1 stays root:root 0755' \
         test "$(inside "$c5" stat -c '%U:%G %a' /srv/tftp/device1)" = 'root:root 755'
     require 'directory inside device1 is atftp:atftp 0755' \
         test "$(inside "$c5" stat -c '%U:%G %a' "/srv/tftp/device1/$UPLOAD_NAME")" = 'atftp:atftp 755'
     run docker exec "$c5" systemctl start atftpd.socket
-    run docker exec "$c5" /opt/atftp/bin/atftp --tftp-timeout 2 --put --remote-file "device1/$UPLOAD_NAME/probe" \
+    run docker exec "$c5" "$CLIENT" --tftp-timeout 2 --put --remote-file "device1/$UPLOAD_NAME/probe" \
         --local-file /opt/atftp/atftpd.conf 127.0.0.1 69
     require 'upload to the directory inside device1 is stored whole' \
         inside "$c5" cmp -s /opt/atftp/atftpd.conf "/srv/tftp/device1/$UPLOAD_NAME/probe"
     complete_check 'upload directory inside a device directory'
+
+    # A run on a serving host leaves the socket active, although the install stops the units.
+    if [[ $INSTALL_METHOD == package ]]; then
+        play "$c5" "${extra%\}}"',"TFTPD_UPLOAD":1,"TFTPD_UPLOAD_DIR":"device1/'"$UPLOAD_NAME"'"}'
+        require 'rerun on an active socket exits zero' test "$PLAY_STATUS" -eq 0
+        require 'socket is active after the rerun' test "$(docker exec "$c5" systemctl is-active atftpd.socket || true)" = active
+        complete_check 'rerun on an active socket'
+    fi
     require 'every planned check is completed' all_checks_completed
 }
 

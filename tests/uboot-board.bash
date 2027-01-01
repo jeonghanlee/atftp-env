@@ -151,9 +151,9 @@ function setup {
         sleep 1
     done
     for ((unit = 1; unit <= UNITS; unit++)); do clients+="${clients:+,}\"$ADDRESS_PREFIX$((100 + unit))\""; done
-    long play.log bash -c 'cd -- "$1/tests/role" && ANSIBLE_CONFIG=ansible.cfg ansible-playbook playbook.yml -i "$2," -c community.docker.docker -e "$3"' \
+    long play.log bash -c 'cd -- "$1/tests/role" && ANSIBLE_CONFIG=ansible.cfg ansible-playbook playbook.yml -i "$2," -c community.docker.docker -e "$4" -e "$3"' \
         _ "$TEST_ROOT" "$SERVER" \
-        '{"TFTPD_CLIENT_NETWORKS":['"$clients"'],"TFTPD_FIREWALL_ZONE":"public","TFTPD_UPLOAD":1,"TFTPD_UPLOAD_DIR":"'"$UPLOAD_DIR"'"}'
+        '{"TFTPD_CLIENT_NETWORKS":['"$clients"'],"TFTPD_FIREWALL_ZONE":"public","TFTPD_UPLOAD":1,"TFTPD_UPLOAD_DIR":"'"$UPLOAD_DIR"'"}' "$ROLE_VARS"
     for name in read.scr outside.scr update.scr image.bin program.img update.env; do
         publish "$WORKSPACE/files/$name" "$DEVICE_DIR/$name"
     done

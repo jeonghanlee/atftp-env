@@ -47,6 +47,20 @@
   loop: "{{ atftp_conflicting.results }}"
   loop_control:
     label: "{{ item.item }}"
+  when: atftp_install_method == 'source'
+
+- name: Find the unit of a source installation
+  ansible.builtin.stat:
+    path: /etc/systemd/system/atftpd.service
+  register: atftp_source_unit
+
+- name: Refuse the package method on a source installation
+  ansible.builtin.assert:
+    that:
+      - not atftp_source_unit.stat.exists
+    quiet: true
+    fail_msg: "A source installation is present; remove it with make uninstall in its checkout before using atftp_install_method package."
+  when: atftp_install_method == 'package'
 
 - name: Find the xinetd TFTP definition
   ansible.builtin.stat:

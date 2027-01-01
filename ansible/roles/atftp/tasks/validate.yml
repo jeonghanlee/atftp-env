@@ -90,6 +90,14 @@
     quiet: true
     fail_msg: "TFTPD_DEVICE_DIRS must be a list of names made of letters, digits, underscore, and hyphen, without a leading dot."
 
+- name: Require a known installation method, the package method on Debian only
+  ansible.builtin.assert:
+    that:
+      - atftp_install_method | string in ['source', 'package']
+      - atftp_install_method != 'package' or atftp_family_server_packages is defined
+    quiet: true
+    fail_msg: "atftp_install_method must be source, or package on a Debian host."
+
 - name: Require an upload switch of 0 or 1
   ansible.builtin.assert:
     that:

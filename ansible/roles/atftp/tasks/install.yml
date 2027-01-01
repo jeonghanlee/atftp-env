@@ -20,6 +20,7 @@
   ansible.builtin.copy:
     dest: "{{ atftp_checkout_dir }}/configure/CONFIG_SITE.local"
     content: |
+      TFTPD_INSTALL_METHOD={{ atftp_install_method }}
       TFTPD_PORT={{ TFTPD_PORT }}
       TFTPD_MULTICAST={{ TFTPD_MULTICAST }}
       TFTPD_DIR={{ TFTPD_DIR }}
@@ -37,14 +38,14 @@
     cmd: make init
     chdir: "{{ atftp_checkout_dir }}"
     creates: "{{ atftp_checkout_dir }}/atftp-src"
-  when: not ansible_check_mode
+  when: not ansible_check_mode and atftp_install_method == 'source'
 
 - name: Build the upstream source
   ansible.builtin.command:
     cmd: make build
     chdir: "{{ atftp_checkout_dir }}"
   changed_when: true
-  when: not ansible_check_mode
+  when: not ansible_check_mode and atftp_install_method == 'source'
 
 - name: Install the programs, configuration, and units
   ansible.builtin.command:
@@ -53,8 +54,16 @@
   changed_when: true
   when: not ansible_check_mode
 
+# The package method stops both units while it installs, because the package starts them
+# with its own settings. A socket that was active before the run is started again.
+- name: Start the socket that the run found active
+  ansible.builtin.command:
+    argv: [systemctl, start, atftpd.socket]
+  changed_when: true
+  when: not ansible_check_mode and atftp_install_method == 'package' and atftp_own_socket.stdout == 'active'
+
 - name: Name the steps that a dry run leaves out
   ansible.builtin.debug:
-    msg: "A run would {{ 'use the checkout ' ~ atftp_checkout_dir if atftp_checkout.stat.exists else 'fetch ' ~ atftp_repo_url ~ ' at ' ~ atftp_repo_version ~ ' into ' ~ atftp_checkout_dir }}, then build and install the programs, configuration, and units."
+    msg: "A run would {{ 'use the checkout ' ~ atftp_checkout_dir if atftp_checkout.stat.exists else 'fetch ' ~ atftp_repo_url ~ ' at ' ~ atftp_repo_version ~ ' into ' ~ atftp_checkout_dir }}, then {{ 'build and install the programs, configuration, and units' if atftp_install_method == 'source' else 'install the configuration and the unit drop-ins' }}."
   changed_when: true
   when: ansible_check_mode

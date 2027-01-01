@@ -27,7 +27,7 @@ The client check sends only a download request and does not change server files.
 
 ## When to run each check
 
-Continuous integration (CI) runs `tests/service.bash` and `tests/installation.bash` on both Rocky Linux releases for each pull request and for each push to `master`, except a push that changes only Markdown files in the repository root. The table names the changes that call for each check. The role is verified on Rocky Linux 8.10 and 10.3 and, installing from source, on Debian 13, so run `role.bash`, `role-network.bash`, and `uboot-board.bash` once for each of the three platforms, as [Select the server platform](#select-the-server-platform) shows. Run by hand every check that CI does not run:
+Continuous integration (CI) runs `tests/service.bash` and `tests/installation.bash` on both Rocky Linux releases for each pull request and for each push to `master`, except a push that changes only Markdown files in the repository root. The table names the changes that call for each check. The role is verified on Rocky Linux 8.10 and 10.3 and on Debian 13, from source and from the distribution package, so run `role.bash`, `role-network.bash`, and `uboot-board.bash` once for each of the four platforms, as [Select the server platform](#select-the-server-platform) shows. Run by hand every check that CI does not run:
 
 | Check | Run after |
 | --- | --- |
@@ -52,7 +52,7 @@ A row of `tests/mutations.bash` replaces text of the code under test. When that 
 
 ## Select the server platform
 
-`tests/role.bash`, `tests/role-network.bash`, and `tests/uboot-board.bash` run the server on Rocky Linux 8.10. To run it on Rocky Linux 10.3 or Debian 13, set `ATFTP_PLATFORM` to `rocky-10.3` or `debian-13`:
+`tests/role.bash`, `tests/role-network.bash`, and `tests/uboot-board.bash` run the server on Rocky Linux 8.10. Set `ATFTP_PLATFORM` to `rocky-10.3` for Rocky Linux 10.3, to `debian-13` for Debian 13 installing from source, or to `debian-13-package` for Debian 13 installing the distribution package:
 
 ```bash
 ATFTP_PLATFORM=rocky-10.3 bash tests/role.bash

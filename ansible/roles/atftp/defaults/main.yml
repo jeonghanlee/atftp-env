@@ -32,5 +32,9 @@ atftp_repo_url: https://github.com/jeonghanlee/atftp-env.git
 atftp_repo_version: master
 atftp_checkout_dir: /opt/src/atftp-env
 
-# Packages from the installation procedure, listed for each distribution family in vars/.
-atftp_packages: "{{ atftp_family_packages }}"
+# source builds atftpd from the upstream release; package installs the distribution
+# package atftpd, on Debian only, and applies the same settings and units policy to it.
+atftp_install_method: source
+
+# Packages of the installation method, listed for each distribution family in vars/.
+atftp_packages: "{{ atftp_family_server_packages if atftp_install_method == 'package' else atftp_family_packages }}"

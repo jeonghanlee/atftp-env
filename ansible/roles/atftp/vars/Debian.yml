@@ -21,6 +21,20 @@ atftp_family_packages:
   - coreutils
   - gawk
   - diffutils
+# The packages of the package installation method.
+atftp_family_server_packages:
+  - git
+  - ca-certificates
+  - make
+  - sudo
+  - tree
+  - debianutils
+  - systemd
+  - bash
+  - coreutils
+  - gawk
+  - diffutils
+  - atftpd
 # The units of the TFTP server that the distribution ships.
 atftp_distribution_units:
   - tftpd-hpa.service

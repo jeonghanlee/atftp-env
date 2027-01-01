@@ -75,7 +75,7 @@ function play {
     local name=$1 extra=$2
     PLAY_STATUS=0
     PLAY_OUTPUT=$(cd -- "$TEST_ROOT/tests/role" && ANSIBLE_CONFIG=ansible.cfg timeout "$PLAY_TIMEOUT" \
-        ansible-playbook playbook.yml -i "$name," -c community.docker.docker -e "$extra" 2>&1) || PLAY_STATUS=$?
+        ansible-playbook playbook.yml -i "$name," -c community.docker.docker -e "$ROLE_VARS" -e "$extra" 2>&1) || PLAY_STATUS=$?
     printf '%s\n' "$PLAY_OUTPUT" >> "$WORKSPACE/play.log"
 }
 
@@ -101,7 +101,12 @@ function download {
 
 function provision_client {
     local client=$1 source=$2
-    run bash -c 'docker exec "$1" tar -C /opt -cf - atftp | docker exec -i "$2" tar -C /opt -xf -' _ "$source" "$client"
+    if [[ $INSTALL_METHOD == package ]]; then
+        # The server has no client of its own build, so the client takes the distribution one.
+        run docker exec "$client" bash -c 'apt-get update && apt-get install -y atftp && mkdir -p /opt/atftp/bin && ln -s /usr/bin/atftp /opt/atftp/bin/atftp'
+    else
+        run bash -c 'docker exec "$1" tar -C /opt -cf - atftp | docker exec -i "$2" tar -C /opt -xf -' _ "$source" "$client"
+    fi
     run docker cp "$TEST_ROOT/tests/client.bash" "$client:/opt/client.bash"
     run docker cp "$FIXTURE" "$client:/opt/expected.txt"
 }
