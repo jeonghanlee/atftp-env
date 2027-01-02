@@ -26,7 +26,11 @@ Remove installed programs and service units while preserving published data and 
 
    The target stops and disables both units, removes their files and the program installation, and reloads systemd. It retains the TFTP directory, published files, and service account.
 
+With `TFTPD_INSTALL_METHOD=package`, the same two commands remove the drop-ins and `/opt/atftp` and leave the package `atftpd` installed with its socket disabled. Remove the package with `sudo apt-get remove atftpd` when you no longer need it.
+
 ## Verification
+
+The first two checks apply to the source installation. For the package installation, require in their place that `systemctl is-enabled atftpd.socket` prints `disabled` and that `/opt/atftp` is absent. The remaining checks apply to both.
 
 Check that systemd cannot load either removed unit:
 

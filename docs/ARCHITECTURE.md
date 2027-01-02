@@ -2,7 +2,7 @@
 
 ## Service and transfer model
 
-Advanced TFTP 0.8.1 serves files from a root-managed directory on Rocky Linux 8.10 and 10.3. systemd supplies the UDP socket and service identity. By default the service's read-only filesystem view prohibits uploads. The `TFTPD_UPLOAD` setting permits them into one directory.
+Advanced TFTP serves files from a root-managed directory on Rocky Linux 8.10 and 10.3 and on Debian 13. systemd supplies the UDP socket and service identity. By default the service's read-only filesystem view prohibits uploads. The `TFTPD_UPLOAD` setting permits them into one directory.
 
 ## Source and provisioning flow
 
@@ -43,11 +43,14 @@ Programs and configuration remain root-owned. Installation creates the service i
 
 ## Supported operating systems
 
-| Concern | Rocky 8.10 | Rocky 10.3 |
-| --- | --- | --- |
-| Package installation | dnf | dnf |
-| Service manager | systemd | systemd |
-| Continuous integration (CI) base image | rockylinux/rockylinux:8.10 | rockylinux/rockylinux:10.3 |
+| Concern | Rocky 8.10 | Rocky 10.3 | Debian 13 |
+| --- | --- | --- | --- |
+| Package tool | dnf | dnf | apt |
+| Installation method | source | source | source or package |
+| Service manager | systemd | systemd | systemd |
+| Continuous integration (CI) base image | rockylinux/rockylinux:8.10 | rockylinux/rockylinux:10.3 | none |
+
+With the package method the server is `/usr/sbin/in.tftpd` of the package `atftpd`, and the repository adds drop-ins to the units of the package instead of installing units of its own. `/opt/atftp` then holds the server options only.
 
 ## Configuration and template inputs
 

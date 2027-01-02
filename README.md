@@ -3,7 +3,7 @@
 [![Rocky8.10](https://github.com/jeonghanlee/atftp-env/actions/workflows/rocky8.yml/badge.svg)](https://github.com/jeonghanlee/atftp-env/actions/workflows/rocky8.yml)
 [![Rocky10.3](https://github.com/jeonghanlee/atftp-env/actions/workflows/rocky10.yml/badge.svg)](https://github.com/jeonghanlee/atftp-env/actions/workflows/rocky10.yml)
 
-Build and service configuration for Advanced Trivial File Transfer Protocol (TFTP) 0.8.1 on Rocky Linux 8.10 and 10.3. The service provides downloads only. On Debian variants, use the distribution's atftp package.
+Build and service configuration for Advanced Trivial File Transfer Protocol (TFTP) 0.8.1 on Rocky Linux 8.10 and 10.3 and on Debian 13. Debian 13 can also use the distribution package `atftpd` under the same settings and unit policy. The service provides downloads by default.
 
 ## Installation and operating sequence
 
@@ -22,7 +22,7 @@ The [manual build procedure](docs/BUILD.md) generates an HTML edition with mdBoo
 
 ## Verification and implementation boundaries
 
-Continuous integration (CI) builds both supported Rocky images and runs installed programs with real systemd in privileged disposable containers. The [verification procedures](docs/VERIFICATION.md) distinguish those tests from deployment acceptance.
+Continuous integration (CI) builds both supported Rocky images and runs installed programs with real systemd in privileged disposable containers. CI does not run on Debian 13; the container tests that cover Debian 13 are run by hand. The [verification procedures](docs/VERIFICATION.md) distinguish those tests from deployment acceptance.
 
 Production firewall rules, SELinux policy, OS reboot, and actual-device behavior require the [host acceptance procedure](docs/ACCEPTANCE.md). Container transfer tests do not establish concurrent-device capacity.
 

@@ -2,6 +2,8 @@
 
 Replace the installed programs while retaining an approved recovery copy of the source identity and configuration. Use this procedure for the update scenario in the [service lifecycle](USER_GUIDE.md).
 
+This procedure applies to the source installation. For the Debian 13 package installation, see [Back up the package installation](#back-up-the-package-installation).
+
 ## Prerequisites
 
 - A working, accepted installation and an approved interruption window.
@@ -101,3 +103,18 @@ Replace the installed programs while retaining an approved recovery copy of the 
 ## Verification
 
 From the approved client network, execute the [download check](VERIFICATION.md) using the approved file. Require exit status zero and an exact content match before returning the service to operation. Retain the backup until the update is accepted.
+
+## Back up the package installation
+
+The Debian 13 package installation takes program updates from `apt`. Before an update or a configuration change, keep the configuration and the installed package version. Run these commands from the `atftp-env` repository root:
+
+```bash
+atftp_backup="$HOME/atftp-backup-<backup_id>"
+mkdir -m 700 "$atftp_backup"
+cp -a configure "$atftp_backup/"
+dpkg-query -W -f='${Version}\n' atftpd > "$atftp_backup/package-version.txt"
+```
+
+Replace `<backup_id>` with a unique identifier for this change. Require every command to exit zero. Also retain any overrides loaded from the parent directory and record their original absolute paths.
+
+After the change, run `make service.check` and the [download check](VERIFICATION.md). On failure, use [Recover the package installation](RECOVERY.md#recover-the-package-installation).

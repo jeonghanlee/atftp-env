@@ -11,6 +11,28 @@ The repository provides on-demand configuration checks and actual Trivial File T
 | Unit state | `make sd_status` | Current systemd socket and service states | Correct downloaded contents |
 | File availability | [Client download check](VERIFICATION.md#check-a-published-download), or periodically the [monitoring IOC](IOC_OPERATION.md) | The probe location can download the approved bytes | Health of every published file, internal process health, or simultaneous-device capacity |
 
+## Read the service log
+
+The server writes its messages through syslog, and the systemd journal holds them on Rocky Linux and Debian 13, for the source and the package installation. To read the messages of today, run:
+
+```bash
+sudo journalctl -u atftpd.service --since today
+```
+
+To follow new messages while a client downloads, run:
+
+```bash
+sudo journalctl -u atftpd.service -f
+```
+
+The journal survives a reboot only when the directory `/var/log/journal` exists. Without it the journal is kept in memory under `/run/log/journal`. To see which applies, run:
+
+```bash
+ls -d /var/log/journal
+```
+
+`TFTPD_VERBOSE` sets how much the server logs. A message appears only while the journal still holds it.
+
 ## Interpret socket activation state
 
 An active `atftpd.socket` with an inactive `atftpd.service` is normal between requests. A download request can start the server, which exits after its configured idle timeout.

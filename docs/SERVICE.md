@@ -9,6 +9,7 @@ Create `configure/CONFIG_SITE.local` for site overrides before installation. Ins
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | INSTALL_PATH | /opt | Program installation parent |
+| TFTPD_INSTALL_METHOD | source | `source` builds and installs `atftpd`; `package` serves with the installed Debian package `atftpd` |
 | USERID | atftp | Unprivileged service user |
 | GROUPID | atftp | Unprivileged service group |
 | TFTPD_DIR | /srv/tftp | Published file directory |
@@ -42,10 +43,10 @@ The default endpoint is IPv4. Configure a specific IPv4 address with `TFTPD_ADDR
 | `sd_status` | Report both units; can return nonzero when the server is idle |
 | `sd_enable` | Enable the socket for boot |
 | `sd_disable` | Disable both units for boot |
-| `uninstall` | Remove units and programs while preserving published data and accounts |
+| `uninstall` | Remove units and programs while preserving published data and accounts; with the package method, remove the drop-ins and the options and keep the package |
 | `reinstall` | Uninstall and install; leave the socket stopped |
 
-The installed `/opt/atftp/atftpd.bash` wrapper accepts `start`, `stop`, `restart`, `reload`, and `status`. Its `reload` restarts both units rather than sending a daemon signal. Restart and stop can interrupt active transfers.
+The source installation installs the `/opt/atftp/atftpd.bash` wrapper, which accepts `start`, `stop`, `restart`, `reload`, and `status`. Its `reload` restarts both units rather than sending a daemon signal. Restart and stop can interrupt active transfers.
 
 A request activates the server. After its configured idle timeout, the server exits and the socket remains active. The socket controls boot activation; the service unit is static.
 
